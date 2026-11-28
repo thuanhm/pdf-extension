@@ -307,38 +307,91 @@ TOOLS.push({
   init(ctx) {
     const st = ctx.state;
     st.mode = 'edit';
+    st.erases = [];
     const tb = h('div', { class: 'toolbar sticky' },
-      ...[['edit', 'Sửa chữ có sẵn', 'edit'], ['add', 'Thêm chữ mới', 'plus']].map(([m, l, ic]) =>
+      ...[['edit', 'Sửa chữ có sẵn', 'edit'], ['add', 'Thêm chữ mới', 'plus'], ['erase', 'Xoá vùng', 'trash']].map(([m, l, ic]) =>
         h('button', { class: 'btn tool-btn' + (m === 'edit' ? ' on' : ''), 'data-m': m, onclick: () => {
           st.mode = m;
           $$('.tool-btn', tb).forEach((b) => b.classList.toggle('on', b.dataset.m === m));
           ctx.work.classList.toggle('mode-add', m === 'add');
+          ctx.work.classList.toggle('mode-erase', m === 'erase');
         } }, icon(ic), l)),
       h('span', { class: 'sep' }),
       h('label', { class: 'mini' }, 'Màu chữ', ui.color('tcolor', '#000000')),
       h('label', { class: 'mini' }, ui.check('cover', 'Phủ màu nền', false), ui.color('bgcolor', '#ffffff')),
       h('label', { class: 'mini' }, 'Cỡ chữ mới', ui.num('nsize', 12, 4, 96)),
       h('span', { class: 'muted', id: 'et-count' }, ''));
-    ctx.opts.append(tb, ui.note('Chọn khung nét đứt để sửa trực tiếp: văn bản cũ được xoá khỏi cấu trúc tệp (PDFium) và thay bằng nội dung mới trên nền gốc. Đối với bản scan không có lớp văn bản, sử dụng chế độ “Thêm chữ mới”.'));
+    ctx.opts.append(tb, ui.note('• Sửa chữ có sẵn: bấm khung nét đứt để sửa trực tiếp trên nền gốc.\n• Xoá vùng: kéo chuột quét vùng chữ hoặc ảnh cần xoá (xoá vĩnh viễn nội dung bằng PDFium và phủ màu nền đã chọn).\n• Thêm chữ mới: bấm vào vị trí bất kỳ (kể cả ngay trên vùng vừa xoá) để viết nội dung mới.'));
   },
   count(ctx) {
     const st = ctx.state;
-    const n = Object.keys(st.edits).length + st.adds.filter((a) => a.text).length;
+    const n = Object.keys(st.edits || {}).length + (st.adds || []).filter((a) => a.text).length + (st.erases || []).length;
     $('#et-count', ctx.opts).textContent = n ? `${n} thay đổi` : '';
+  },
+  addEraseBox(ctx, p, layer, x, y, w, hh) {
+    const st = ctx.state;
+    if (w < 2 || hh < 2) return;
+    const color = ctx.val('bgcolor') || '#ffffff';
+    const rec = { page: p.index, x, y, w, h: hh, color };
+    const el = h('div', {
+      class: 'ebox',
+      title: 'Vùng sẽ bị xoá',
+      style: {
+        left: x * p.scale + 'px', top: y * p.scale + 'px',
+        width: w * p.scale + 'px', height: hh * p.scale + 'px',
+        background: color,
+      },
+    }, h('button', {
+      type: 'button', class: 'placed-x', title: 'Huỷ vùng xoá này', 'aria-label': 'Huỷ vùng xoá này',
+      onclick: (e) => { e.stopPropagation(); el.remove(); const idx = st.erases.indexOf(rec); if (idx >= 0) st.erases.splice(idx, 1); this.count(ctx); },
+    }, '×'));
+    rec.el = el;
+    layer.append(el);
+    st.erases.push(rec);
+    this.count(ctx);
   },
   async onFiles(ctx) {
     const st = ctx.state;
-    st.edits = {}; st.adds = [];
-    ctx.work.className = 'stack' + (st.mode === 'add' ? ' mode-add' : '');
+    st.edits = {}; st.adds = []; st.erases = [];
+    this.count(ctx);
+    ctx.work.className = 'stack' + (st.mode === 'add' ? ' mode-add' : '') + (st.mode === 'erase' ? ' mode-erase' : '');
     let textless = 0;
     const { pages } = await buildPageStack(ctx.work, ctx.files[0], {
       onPage: (p) => {
         const layer = h('div', { class: 'txt-layer' });
         p.wrap.append(layer);
+        const pt = (e) => { const r = layer.getBoundingClientRect(); return [(e.clientX - r.left) / p.scale, (e.clientY - r.top) / p.scale]; };
+        let start = null, ghost = null;
+        layer.addEventListener('pointerdown', (e) => {
+          if (st.mode !== 'erase' || e.target !== layer) return;
+          start = pt(e);
+          layer.setPointerCapture(e.pointerId);
+          ghost = h('div', { class: 'ebox ghost' });
+          layer.append(ghost);
+        });
+        layer.addEventListener('pointermove', (e) => {
+          if (!start || !ghost) return;
+          const [x, y] = pt(e);
+          Object.assign(ghost.style, {
+            left: Math.min(x, start[0]) * p.scale + 'px',
+            top: Math.min(y, start[1]) * p.scale + 'px',
+            width: Math.abs(x - start[0]) * p.scale + 'px',
+            height: Math.abs(y - start[1]) * p.scale + 'px',
+          });
+        });
+        const finishErase = (e) => {
+          if (!start) return;
+          const [x, y] = pt(e);
+          if (ghost) { ghost.remove(); ghost = null; }
+          this.addEraseBox(ctx, p, layer, Math.min(x, start[0]), Math.min(y, start[1]), Math.abs(x - start[0]), Math.abs(y - start[1]));
+          start = null;
+        };
+        layer.addEventListener('pointerup', finishErase);
+        layer.addEventListener('pointercancel', () => { if (ghost) { ghost.remove(); ghost = null; } start = null; });
         layer.addEventListener('click', (e) => {
           if (st.mode !== 'add' || e.target !== layer) return;
-          const r = layer.getBoundingClientRect();
-          this.addBox(ctx, p, layer, (e.clientX - r.left) / p.scale, (e.clientY - r.top) / p.scale);
+          const [x, y] = pt(e);
+          this.addBox(ctx, p, layer, x, y);
         });
         p.page.getTextContent().then((tc) => {
           let n = 0;
@@ -364,7 +417,7 @@ TOOLS.push({
             box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); box.blur(); } });
             layer.append(box);
           });
-          if (!n) { textless++; if (textless === 1) toast('Có trang không có lớp chữ (bản scan) — chỉ có thể “Thêm chữ mới”.', 'warn'); }
+          if (!n) { textless++; if (textless === 1) toast('Trang không có lớp chữ (bản scan) — dùng “Xoá vùng” để xoá nội dung cũ và “Thêm chữ mới” để viết đè.', 'warn'); }
         });
       },
     });
@@ -391,10 +444,39 @@ TOOLS.push({
   async run(ctx) {
     const st = ctx.state;
     document.activeElement?.blur?.();
-    const edits = Object.values(st.edits), adds = st.adds.filter((a) => a.text.trim());
-    if (!edits.length && !adds.length) throw new Error('Chưa có thay đổi nào.');
-    // 1) Xoá hẳn chữ cũ bằng PDFium (chỉ xoá chữ, giữ nền/hình)
+    const edits = Object.values(st.edits || {});
+    const adds = (st.adds || []).filter((a) => a.text.trim());
+    const erases = st.erases || [];
+    if (!edits.length && !adds.length && !erases.length) throw new Error('Chưa có thay đổi nào.');
+
     let bytes = await readBytes(ctx.files[0]);
+
+    // 1) Xoá vĩnh viễn vùng ảnh / chữ đã quét bằng PDFium (mode 'all')
+    const erasePdfRects = [];
+    if (erases.length) {
+      const geoDoc = await loadPdfLib(bytes);
+      const gpages = geoDoc.getPages();
+      const byPage = new Map();
+      for (const b of erases) {
+        const g = pageGeom(gpages[b.page]);
+        const c = [v2p(g, b.x, b.y), v2p(g, b.x + b.w, b.y + b.h)];
+        const l = Math.min(c[0].x, c[1].x), r = Math.max(c[0].x, c[1].x);
+        const bt = Math.min(c[0].y, c[1].y), t = Math.max(c[0].y, c[1].y);
+        if (!byPage.has(b.page)) byPage.set(b.page, []);
+        byPage.get(b.page).push([l, t, r, bt]);
+        erasePdfRects.push({ page: b.page, l, bt, w: r - l, h: t - bt, color: b.color });
+      }
+      try {
+        ctx.progress(0, 3, 'Đang xoá vùng nội dung đã chọn (PDFium)…');
+        const res = await pdfiumRedact(bytes, [...byPage].map(([page, rects]) => ({ page, rects })), 'all');
+        bytes = res.bytes;
+      } catch (err) {
+        console.warn(err);
+        toast('Không xoá được vùng bằng PDFium, chuyển sang phủ màu nền.', 'warn');
+      }
+    }
+
+    // 2) Xoá hẳn chữ cũ bằng PDFium (chỉ xoá chữ, giữ nền/hình)
     const regions = new Map();
     for (const e of edits) {
       const [a, b, c, dd, ex, fy] = e.item.transform;
@@ -407,16 +489,24 @@ TOOLS.push({
     let removed = 0;
     if (regions.size) {
       try {
-        ctx.progress(0, 2, 'Đang xoá chữ cũ (PDFium)…');
+        ctx.progress(1, 3, 'Đang xoá chữ cũ (PDFium)…');
         const r = await pdfiumRedact(bytes, [...regions].map(([page, rects]) => ({ page, rects })), 'text');
         bytes = r.bytes; removed = r.changed;
       } catch (err) { console.warn(err); toast('Không xoá được chữ cũ bằng PDFium, chuyển sang phủ màu nền.', 'warn'); }
     }
+
+    ctx.progress(2, 3, 'Đang hoàn thiện tệp…');
     const d = await loadPdfLib(bytes);
-    const font = await embedVNFont(d);
+    const needFont = edits.some((e) => e.text) || adds.length > 0;
+    const font = needFont ? await embedVNFont(d) : null;
     const color = hexToRgb(ctx.val('tcolor')), bg = hexToRgb(ctx.val('bgcolor'));
     const cover = ctx.val('cover') || (regions.size && !removed);
     const pages = d.getPages();
+
+    // Phủ nền sạch cho các vùng xoá trước khi vẽ chữ mới lên trên
+    for (const r of erasePdfRects) {
+      pages[r.page].drawRectangle({ x: r.l, y: r.bt, width: r.w, height: r.h, color: hexToRgb(r.color) });
+    }
     for (const e of edits) {
       const page = pages[e.page];
       const [a, b, c, dd, ex, fy] = e.item.transform;
@@ -435,8 +525,16 @@ TOOLS.push({
       const q = v2p(g, t.x, t.y + t.size * 0.88);
       page.drawText(t.text, { x: q.x, y: q.y, size: t.size, font, color: hexToRgb(t.color), rotate: degrees(g.R) });
     }
-    return [{ name: `${baseName(ctx.files[0].name)}_da_sua.pdf`, blob: pdfBlob(await d.save()),
-      note: `Đã áp dụng ${edits.length} chỗ sửa và ${adds.length} chữ thêm mới.` }];
+    const parts = [
+      erases.length ? `${erases.length} vùng xoá` : '',
+      edits.length ? `${edits.length} chỗ sửa` : '',
+      adds.length ? `${adds.length} chữ thêm mới` : '',
+    ].filter(Boolean).join(', ');
+    return [{
+      name: `${baseName(ctx.files[0].name)}_da_sua.pdf`,
+      blob: pdfBlob(await d.save({ useObjectStreams: true })),
+      note: `Đã áp dụng ${parts}.`,
+    }];
   },
 });
 

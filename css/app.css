@@ -475,3 +475,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .dp-chip b { color: var(--blue); }
 .dp-chip.alt b { color: var(--red); }
 .note { white-space: pre-line; }
+
+/* ===== Chế độ Xoá vùng trong Sửa nội dung văn bản ===== */
+.mode-erase .txt-layer { cursor: crosshair; touch-action: none; user-select: none; }
+.mode-erase .txt-item { pointer-events: none; }
+.mode-add .ebox { pointer-events: none; }
+.txt-item.new { z-index: 3; }
+.ebox { position: absolute; border: 1.5px dashed var(--red); border-radius: 2px; z-index: 2; }
+.ebox.ghost { background: rgba(215, 18, 73, .14); pointer-events: none; z-index: 4; }
+.ebox .placed-x { top: -10px; right: -10px; width: 18px; height: 18px; font-size: 12px; pointer-events: auto; }

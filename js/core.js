@@ -36,7 +36,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const baseName = (n) => n.replace(/\.[^.]+$/, '');
 const safeName = (n) => (n || 'tai_lieu').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'tai_lieu';
+const vnNorm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+/** Nạp lười script thư viện ngoài (có cache theo URL) */
+const _scriptCache = new Map();
+function loadScript(src) {
+  if (!_scriptCache.has(src)) {
+    _scriptCache.set(src, new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => res();
+      s.onerror = () => { _scriptCache.delete(src); rej(new Error('Không nạp được thư viện: ' + src)); };
+      document.head.append(s);
+    }));
+  }
+  return _scriptCache.get(src);
+}
+
+/** Gộp các sự kiện tần suất cao (slider, input) về tối đa 1 lần mỗi khung hình */
+function rafThrottle(fn) {
+  let id = 0, lastArgs = null;
+  return (...args) => {
+    lastArgs = args;
+    if (id) return;
+    id = requestAnimationFrame(() => { id = 0; fn(...lastArgs); });
+  };
+}
 
 function fmtSize(b) {
   if (b < 1024) return b + ' B';
@@ -71,6 +97,7 @@ async function loadFilePdf(file) { return loadPdfLib(await readBytes(file)); }
 
 let _fontBytes = null;
 async function embedVNFont(pdfDoc) {
+  if (typeof fontkit === 'undefined') await loadScript('lib/fontkit.umd.min.js');
   pdfDoc.registerFontkit(fontkit.create ? fontkit : fontkit.default);
   if (!_fontBytes) _fontBytes = await (await fetch('fonts/DejaVuSans.ttf')).arrayBuffer();
   return pdfDoc.embedFont(_fontBytes, { subset: true });
@@ -162,6 +189,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 async function zipOutputs(outputs) {
+  if (typeof JSZip === 'undefined') await loadScript('lib/jszip.min.js');
   const zip = new JSZip();
   const used = new Set();
   for (const o of outputs) {
@@ -281,11 +309,20 @@ function formVal(root, name) {
   return el.value;
 }
 
-/* ---- Lưới ảnh thu nhỏ (render lười) ---- */
-function lazyRender(items, renderFn, root) {
+/* ---- Lưới ảnh thu nhỏ (render lười & tự thu hồi canvas ngoài vùng nhìn) ---- */
+function lazyRender(items, renderFn, rootOrOpts) {
+  const opts = rootOrOpts && !(rootOrOpts instanceof Element) ? rootOrOpts : { root: rootOrOpts || null };
+  const evictFn = opts.evictFn || null;
   const io = new IntersectionObserver((ents) => {
-    for (const e of ents) if (e.isIntersecting) { io.unobserve(e.target); renderFn(e.target); }
-  }, { root: root || null, rootMargin: '400px' });
+    for (const e of ents) {
+      if (e.isIntersecting) {
+        if (!evictFn) io.unobserve(e.target);
+        renderFn(e.target);
+      } else if (evictFn) {
+        evictFn(e.target);
+      }
+    }
+  }, { root: opts.root || null, rootMargin: opts.rootMargin || '400px' });
   items.forEach((el) => io.observe(el));
   return io;
 }
@@ -302,53 +339,99 @@ const CORES = Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4));
 
 /** Hiển thị toàn bộ trang PDF theo chiều dọc để thao tác (ghi chú, ký, sửa chữ) */
 async function buildPageStack(container, file, { maxWidth = 860, onPage } = {}) {
+  if (container._lazyIO) { container._lazyIO.disconnect(); container._lazyIO = null; }
   const doc = await getPdfjs(file);
   container.innerHTML = '';
   const width = Math.min(maxWidth, Math.max(320, (container.clientWidth || maxWidth) - 8));
+  const pdfPages = await pMap([...Array(doc.numPages).keys()], (k) => doc.getPage(k + 1), Math.min(8, CORES * 2));
   const pages = [];
+  const byWrap = new Map();
+  const frag = document.createDocumentFragment();
   for (let i = 1; i <= doc.numPages; i++) {
-    const pg = await doc.getPage(i);
+    const pg = pdfPages[i - 1];
     const vp1 = pg.getViewport({ scale: 1 });
     const scale = width / vp1.width;
     const vp = pg.getViewport({ scale });
     const wrap = h('div', { class: 'pg', style: { width: vp.width + 'px', height: vp.height + 'px' } },
       h('div', { class: 'pg-num' }, `Trang ${i}/${doc.numPages}`));
-    container.append(wrap);
-    const info = { index: i - 1, num: i, wrap, page: pg, vp, scale, w: vp.width, h: vp.height };
+    frag.append(wrap);
+    const info = { index: i - 1, num: i, wrap, page: pg, vp, scale, w: vp.width, h: vp.height, _seq: 0, _canvas: null };
     pages.push(info);
+    byWrap.set(wrap, info);
     onPage && onPage(info);
   }
-  lazyRender(pages.map((p) => p.wrap), async (wrap) => {
-    const p = pages.find((x) => x.wrap === wrap);
+  container.append(frag);
+  const io = lazyRender(pages.map((p) => p.wrap), async (wrap) => {
+    const p = byWrap.get(wrap);
+    if (!p || p._canvas) return;
+    const seq = ++p._seq;
     const vp = p.page.getViewport({ scale: p.scale * DPR });
     const c = h('canvas', { class: 'pg-canvas', width: Math.ceil(vp.width), height: Math.ceil(vp.height) });
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    p._canvas = c;
     wrap.prepend(c);
-    await p.page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+    try {
+      await p.page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+    } catch {}
+    if (p._seq !== seq) { c.width = c.height = 0; c.remove(); }
+  }, {
+    rootMargin: '1200px 0px',
+    evictFn: (wrap) => {
+      const p = byWrap.get(wrap);
+      if (!p || !p._canvas) return;
+      p._seq++;
+      p._canvas.width = p._canvas.height = 0;
+      p._canvas.remove();
+      p._canvas = null;
+    },
   });
-  return { doc, pages };
+  container._lazyIO = io;
+  return { doc, pages, io };
 }
 
 /** Lưới thumbnail cho từng trang của 1 tệp */
-async function buildThumbs(container, file, { width = 150, decorate } = {}) {
+async function buildThumbs(container, file, { width = 150, decorate, root = null } = {}) {
+  if (container._lazyIO) { container._lazyIO.disconnect(); container._lazyIO = null; }
   const doc = await getPdfjs(file);
   container.innerHTML = '';
   const cells = [];
+  const frag = document.createDocumentFragment();
   for (let i = 1; i <= doc.numPages; i++) {
     const holder = h('div', { class: 'th-img' });
     const cell = h('div', { class: 'th', 'data-i': i - 1 }, holder, h('div', { class: 'th-cap' }, `Trang ${i}`));
-    container.append(cell);
+    frag.append(cell);
     cells.push(cell);
     decorate && decorate(cell, i - 1);
   }
-  lazyRender(cells, async (cell) => {
+  container.append(frag);
+  const seqs = new WeakMap();
+  const io = lazyRender(cells, async (cell) => {
+    const holder = $('.th-img', cell);
+    if (!holder || holder._canvas) return;
+    const seq = (seqs.get(cell) || 0) + 1;
+    seqs.set(cell, seq);
     const i = +cell.dataset.i;
     const c = await renderPage(doc, i + 1, { maxWidth: width * DPR });
+    if (seqs.get(cell) !== seq || !cell.isConnected) { c.width = c.height = 0; return; }
     c.style.width = '100%';
-    $('.th-img', cell).append(c);
+    holder.style.aspectRatio = `${c.width} / ${c.height}`;
+    holder._canvas = c;
+    holder.append(c);
+  }, {
+    root,
+    rootMargin: '800px 0px',
+    evictFn: (cell) => {
+      const holder = $('.th-img', cell);
+      if (!holder || !holder._canvas) return;
+      seqs.set(cell, (seqs.get(cell) || 0) + 1);
+      holder._canvas.width = holder._canvas.height = 0;
+      holder._canvas.remove();
+      holder._canvas = null;
+    },
   });
-  return { doc, cells };
+  container._lazyIO = io;
+  return { doc, cells, io };
 }
 
 /* ---- Biểu tượng ---- */
@@ -372,6 +455,7 @@ const ICON_PATHS = {
   redact: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10" stroke-width="3.2"/><path d="M7 15h6"/>',
   ocr: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  compare: '<rect x="2.5" y="4" width="8" height="16" rx="1.5"/><rect x="13.5" y="4" width="8" height="16" rx="1.5"/><path d="M12 2.5v19"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
   back: '<path d="M15 6l-6 6 6 6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
@@ -391,6 +475,12 @@ const ICON_PATHS = {
   square: '<rect x="4" y="5" width="16" height="14" rx="1.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  star: '<polygon points="12 2.5 14.9 8.4 21.4 9.3 16.7 13.9 17.8 20.4 12 17.3 6.2 20.4 7.3 13.9 2.6 9.3 9.1 8.4 12 2.5"/>',
+  forward: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  duplex: '<rect x="3" y="3" width="9" height="12" rx="1.5"/><rect x="12" y="9" width="9" height="12" rx="1.5"/><path d="M15 5h4l-1.5-2M5 19h4l-1.5 2"/>',
+  pagenum: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8.5 16.5h7M10 13.5h4"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+  clean: '<path d="M12 3l1.8 3.8L18 8.5l-3 2.9.7 4.1L12 13.6 8.3 15.5 9 11.4 6 8.5l4.2-1.7z"/><path d="M5 19h14M8 22h8"/>',
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
 };
 function icon(name, cls = 'ico') {

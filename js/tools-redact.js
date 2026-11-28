@@ -10,7 +10,7 @@ const REDACT_PRESETS = {
 
 TOOLS.push({
   id: 'redact', group: 'secure', icon: 'redact', name: 'Xoá thông tin mật',
-  desc: 'Loại bỏ vĩnh viễn số tài khoản, CCCD và số điện thoại khỏi nội dung tệp',
+  desc: 'Loại bỏ vĩnh viễn số tài khoản, CCCD, điện thoại',
   accept: 'pdf', runLabel: 'Xoá vĩnh viễn', wide: true,
   init(ctx) {
     const st = ctx.state;
@@ -30,7 +30,7 @@ TOOLS.push({
         h('div', { class: 'field' },
           ui.check('ocrSearch', 'Tìm cả trong trang scan (dùng OCR)', true),
           ui.check('meta', 'Xoá thông tin ẩn (tác giả, tiêu đề, metadata)', true))),
-      ui.note('Nội dung (chữ và hình ảnh) nằm trong vùng chọn bị xoá hẳn khỏi tệp, không thể bôi đen, sao chép hay khôi phục. Sau khi xử lý, công cụ tự kiểm tra lại để chắc chắn nội dung đã tìm không còn trong tệp kết quả. Với trang scan, kết quả OCR có thể đọc sai ký tự (VD: @ trong email) – hãy xem lại và kéo chọn bổ sung nếu thiếu.'),
+      ui.note('Dữ liệu (văn bản và hình ảnh) trong vùng đánh dấu sẽ bị loại bỏ hoàn toàn khỏi cấu trúc tệp, không thể khôi phục. Công cụ tự động hậu kiểm lớp văn bản sau khi xử lý; với bản scan, nên rà soát và khoanh bổ sung thủ công nếu cần.'),
     );
   },
   count(ctx) { $('#rd-count', ctx.opts).textContent = `${ctx.state.boxes.length} vùng`; },
@@ -170,7 +170,11 @@ TOOLS.push({
     ctx.progress(2, 3, 'Đang kiểm tra lại kết quả…');
     const chk = await pdfjsFromBytes(out);
     let all = '';
-    for (let i = 1; i <= chk.numPages; i++) all += (await (await chk.getPage(i)).getTextContent()).items.map((x) => x.str).join('');
+    try {
+      for (let i = 1; i <= chk.numPages; i++) all += (await (await chk.getPage(i)).getTextContent()).items.map((x) => x.str).join('');
+    } finally {
+      await chk.destroy();
+    }
     const norm = (s) => s.replace(/\s+/g, '');
     const left = [...new Set(st.boxes.map((b) => b.label).filter(Boolean).map(norm))].filter((s) => s.length > 2 && norm(all).includes(s));
     const note = left.length

@@ -58,7 +58,7 @@ async function ocrOrientation(doc, num, base = 0) {
 
 TOOLS.push({
   id: 'autofix', group: 'edit', icon: 'auto', name: 'Chuẩn hoá bản scan',
-  desc: 'Xoay đúng chiều chữ, làm thẳng trang nghiêng và loại trang trống',
+  desc: 'Tự xoay chiều chữ, làm thẳng và bỏ trang trắng',
   accept: 'pdf', runLabel: 'Chuẩn hoá tài liệu', wide: true,
   init(ctx) {
     const repaint = () => this.paint(ctx);
@@ -72,14 +72,14 @@ TOOLS.push({
         ui.field('Ngưỡng trang trắng', ui.range('thr', 0.1, 0, 2, 0.05, (v) => `${(+v).toFixed(2)}%`), 'Bản scan nhiều đốm bẩn thì tăng lên 0,3–1%.'),
         ui.field('Chất lượng ảnh trang được làm thẳng', ui.radios('dpi', [['150', '150 dpi'], ['200', '200 dpi'], ['300', '300 dpi']], '200'))),
       h('div', { class: 'info', id: 'af-info' }, 'Đang chờ tệp…'),
-      ui.note('Trang có lớp chữ (PDF điện tử, scan đã OCR) được nhận hướng chính xác theo chữ. Trang ảnh scan được xác minh bằng OCR tiếng Việt: thử đọc chữ ở các hướng và chỉ xoay khi một hướng đọc rõ hơn hẳn (trang đúng chiều thường đạt 75–95%, sai chiều dưới 40%). Trang chủ yếu là hình vẽ/ảnh/chữ viết tay không đủ chắc chắn sẽ được giữ nguyên và gắn nhãn “?” – bấm ⟲ ⟳ để xoay tay nếu cần. Bấm vào trang để đổi Giữ/Xoá.'),
+      ui.note('Tự động nhận diện hướng theo lớp văn bản hoặc xác minh bằng OCR tiếng Việt. Các trang hình ảnh/viết tay chưa rõ hướng sẽ được giữ nguyên và gắn nhãn “?” để kiểm tra thủ công. Bấm trực tiếp vào trang để đổi trạng thái Giữ/Xoá.'),
     );
     ['doRotate', 'doDeskew', 'doBlank', 'useOcr'].forEach((n) => $(`[name=${n}]`, ctx.opts).addEventListener('change', repaint));
     $('[name=useOcr]', ctx.opts).addEventListener('change', async (e) => {
       const st = ctx.state;
       if (e.target.checked && st.res && st.res.every(Boolean) && !st.ocrBusy) await this.ocrCheck(ctx, await getPdfjs(ctx.files[0]), st.token);
     });
-    $('[name=thr]', ctx.opts).addEventListener('input', repaint);
+    $('[name=thr]', ctx.opts).addEventListener('input', rafThrottle(repaint));
   },
   /** Trang scan chưa chắc hướng: nhận dạng chữ ở 2 hướng và chọn hướng có độ tin cậy cao hơn */
   async ocrCheck(ctx, doc, token) {
@@ -125,7 +125,7 @@ TOOLS.push({
     if (!st.res) return;
     let nRot = 0, nSkew = 0, nBlank = 0, nUnsure = 0, done = 0;
     st.res.forEach((a, i) => {
-      const cell = $(`.th[data-i="${i}"]`, ctx.work);
+      const cell = st.cells ? st.cells[i] : $(`.th[data-i="${i}"]`, ctx.work);
       if (!a) return;
       done++;
       const dc = this.decide(ctx, i);
@@ -160,7 +160,7 @@ TOOLS.push({
     st.res = Array(doc0.numPages).fill(null);
     st.ov = {};
     const token = (st.token = {});
-    await buildThumbs(ctx.work, ctx.files[0], {
+    const { cells } = await buildThumbs(ctx.work, ctx.files[0], {
       decorate: (cell, i) => {
         cell.append(h('div', { class: 'af-tags' }), h('div', { class: 'af-src' }), h('div', { class: 'th-tools' },
           iconBtn('rotl', 'Xoay trái', (e) => { e.stopPropagation(); const dc = this.decide(ctx, i); if (!dc) return; st.ov[i] = { ...st.ov[i], orient: (dc.orient + 270) % 360 }; this.paint(ctx); }),
@@ -170,6 +170,7 @@ TOOLS.push({
         cell.addEventListener('click', () => { const dc = this.decide(ctx, i); if (!dc) return; st.ov[i] = { ...st.ov[i], remove: !dc.remove }; this.paint(ctx); });
       },
     });
+    st.cells = cells;
     let doneN = 0;
     await pMap([...Array(doc0.numPages).keys()], async (k) => {
       if (st.token !== token) return;

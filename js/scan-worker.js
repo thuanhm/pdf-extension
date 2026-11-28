@@ -81,10 +81,21 @@ function analyzePixels(d, W, H, res, chars, dirs) {
   res.skew = Math.abs(ang) >= 0.3 && Math.abs(ang) <= 7.6 ? Math.round(ang * 10) / 10 : 0;
   return res;
 }
+function measureInk(d, W, H) {
+  const mx = Math.floor(W * 0.04), my = Math.floor(H * 0.04);
+  let ink = 0, tot = 0;
+  for (let y = my; y < H - my; y++) for (let x = mx; x < W - mx; x++) {
+    const k = (y * W + x) * 4;
+    tot++;
+    if (d[k] + d[k + 1] + d[k + 2] < 600) ink++;
+  }
+  return tot ? ink / tot : 0;
+}
 self.onmessage = (e) => {
-  const { id, data, W, H, res, chars, dirs } = e.data;
+  const { id, op, data, W, H, res, chars, dirs } = e.data;
   try {
-    const out = analyzePixels(new Uint8ClampedArray(data), W, H, res, chars, dirs);
+    const px = new Uint8ClampedArray(data);
+    const out = op === 'ink' ? measureInk(px, W, H) : analyzePixels(px, W, H, res, chars, dirs);
     self.postMessage({ id, ok: true, result: out });
   } catch (err) { self.postMessage({ id, ok: false, error: String(err && err.message || err) }); }
 };

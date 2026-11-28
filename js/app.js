@@ -5,6 +5,21 @@ const APP_NAME = 'Bộ công cụ PDF';
 const STEPS = ['Chọn tệp', 'Thiết lập', 'Xử lý', 'Kiểm tra', 'Tải về'];
 const app = $('#app');
 const groupOf = (t) => GROUPS.find((g) => g.id === t.group) || { name: '' };
+const FAV_KEY = 'pdfkit_favorites';
+const DEFAULT_FAVS = ['merge', 'split', 'compress', 'autofix'];
+let _favIds = [...DEFAULT_FAVS];
+let _handoffFiles = null;
+const toolSearchKey = (t) => vnNorm(`${t.name} ${t.desc} ${t.keywords || ''} ${groupOf(t).name}`);
+let _activeCleanups = [];
+function _runCleanups() {
+  for (const fn of _activeCleanups) { try { fn(); } catch {} }
+  _activeCleanups = [];
+}
+function _colName(i) {
+  let s = '';
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
 
 /* ---------- Menu điều hướng: mở được từ mọi trang, có ô tìm công cụ ---------- */
 function renderNav() {
@@ -15,7 +30,7 @@ function renderNav() {
   const list = h('div', { class: 'menu-scroll' },
     GROUPS.map((g) => {
       const links = TOOLS.filter((t) => t.group === g.id).map((t) => {
-        const a = h('a', { class: 'menu-item', role: 'menuitem', href: '#' + t.id, 'data-find': t.name.toLowerCase() },
+        const a = h('a', { class: 'menu-item', role: 'menuitem', href: '#' + t.id, 'data-find': toolSearchKey(t) },
           h('span', { class: 'menu-ico' }, icon(t.icon)),
           h('span', null, h('span', { class: 'menu-item-name' }, t.name), h('span', { class: 'menu-item-desc' }, t.desc)));
         items.push(a);
@@ -26,9 +41,9 @@ function renderNav() {
     }));
   const empty = h('p', { class: 'menu-empty', hidden: true }, 'Không có công cụ nào khớp từ khoá.');
   const search = h('input', {
-    type: 'search', class: 'menu-search', placeholder: 'Tìm công cụ', 'aria-label': 'Tìm công cụ',
+    type: 'search', class: 'menu-search', placeholder: 'Tìm công cụ (hỗ trợ gõ không dấu · Ctrl+K)', 'aria-label': 'Tìm công cụ',
     oninput: (e) => {
-      const q = e.target.value.trim().toLowerCase();
+      const q = vnNorm(e.target.value);
       items.forEach((a) => (a.hidden = !!q && !a.dataset.find.includes(q)));
       $$('.menu-group', list).forEach((gr) => (gr.hidden = !$$('.menu-item:not([hidden])', gr).length));
       empty.hidden = !!$$('.menu-item:not([hidden])', list).length;
@@ -58,6 +73,11 @@ function renderNav() {
   host.addEventListener('keydown', (e) => {
     if (panel.hidden) return;
     if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+    if (e.key === 'Enter' && document.activeElement === search) {
+      const first = items.find((a) => !a.hidden);
+      if (first) { e.preventDefault(); location.hash = first.getAttribute('href'); close(); }
+      return;
+    }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const vis = items.filter((a) => !a.hidden);
@@ -69,6 +89,7 @@ function renderNav() {
   });
   document.addEventListener('click', (e) => { if (!panel.hidden && !host.contains(e.target)) close(); });
   window.addEventListener('hashchange', () => close());
+  renderNav.open = open;
   renderNav.mark = () => {
     const id = location.hash.slice(1);
     items.forEach((a) => (a.getAttribute('href') === '#' + id
@@ -76,30 +97,117 @@ function renderNav() {
   };
 }
 
+function makeToolCard(t, onPinChange) {
+  const pinned = _favIds.includes(t.id);
+  const pinBtn = h('button', {
+    type: 'button',
+    class: 'pin-btn' + (pinned ? ' is-pinned' : ''),
+    'data-pin': t.id,
+    title: pinned ? 'Bỏ ghim khỏi mục Hay dùng' : 'Ghim vào mục Hay dùng',
+    'aria-label': (pinned ? 'Bỏ ghim ' : 'Ghim ') + t.name,
+    'aria-pressed': String(pinned),
+    onclick: async (e) => {
+      e.stopPropagation();
+      const idx = _favIds.indexOf(t.id);
+      if (idx >= 0) _favIds.splice(idx, 1); else _favIds.push(t.id);
+      await store.set(FAV_KEY, _favIds);
+      onPinChange && onPinChange();
+    },
+  }, icon('star'));
+  return h('div', { class: 'card tool-card', 'data-id': t.id, 'data-find': toolSearchKey(t) },
+    h('a', { class: 'tc-main', href: '#' + t.id },
+      h('span', { class: 'tile' }, icon(t.icon)),
+      h('span', { class: 'tc-body' },
+        h('span', { class: 'tc-title' }, t.name),
+        h('span', { class: 'tc-desc' }, t.desc)),
+      icon('chevron', 'ico chev')),
+    pinBtn);
+}
+
 function renderHome() {
   document.title = APP_NAME;
   app.innerHTML = '';
+  const favGrid = h('div', { class: 'grid' });
+  const favSec = h('section', { class: 'group fav-group', id: 'fav-group' },
+    h('div', { class: 'group-head' },
+      h('h2', { class: 'group-title' }, 'Hay dùng'),
+      h('p', { class: 'group-desc' }, 'Ghim các công cụ thường xuyên thao tác bằng biểu tượng ngôi sao trên từng ô')),
+    favGrid);
+
+  const mainCards = [];
+  const mainSecs = GROUPS.map((g) => {
+    const cards = TOOLS.filter((t) => t.group === g.id).map((t) => {
+      const c = makeToolCard(t, syncFavs);
+      mainCards.push(c);
+      return c;
+    });
+    return h('section', { class: 'group main-group' },
+      h('div', { class: 'group-head' },
+        h('h2', { class: 'group-title' }, g.name),
+        g.desc ? h('p', { class: 'group-desc' }, g.desc) : null),
+      h('div', { class: 'grid' }, cards));
+  });
+
+  const emptyMsg = h('p', { class: 'home-empty', hidden: true }, 'Không tìm thấy công cụ nào phù hợp. Hãy thử từ khoá khác (VD: gộp, nén, chữ ký, bút lục).');
+  const searchInp = h('input', {
+    type: 'search', id: 'home-search', class: 'home-search',
+    placeholder: 'Tìm nhanh công cụ — gõ có dấu hoặc không dấu (VD: nen, gop, scan 2 mat, but luc)…',
+    'aria-label': 'Tìm nhanh công cụ trên trang chủ',
+    oninput: () => filterHome(),
+    onkeydown: (e) => {
+      if (e.key === 'Escape' && searchInp.value) { e.preventDefault(); searchInp.value = ''; filterHome(); }
+      else if (e.key === 'Enter') {
+        const first = mainCards.find((c) => !c.hidden);
+        const link = first && $('.tc-main', first);
+        if (link) { e.preventDefault(); location.hash = link.getAttribute('href'); }
+      }
+    },
+  });
+
+  function syncFavs() {
+    const favTools = _favIds.map((id) => TOOLS.find((t) => t.id === id)).filter(Boolean);
+    favGrid.innerHTML = '';
+    favTools.forEach((t) => favGrid.append(makeToolCard(t, syncFavs)));
+    $$('[data-pin]', app).forEach((btn) => {
+      const on = _favIds.includes(btn.dataset.pin);
+      btn.classList.toggle('is-pinned', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.title = on ? 'Bỏ ghim khỏi mục Hay dùng' : 'Ghim vào mục Hay dùng';
+    });
+    filterHome();
+  }
+  function filterHome() {
+    const q = vnNorm(searchInp.value);
+    favSec.hidden = !!q || !_favIds.length;
+    let vis = 0;
+    mainCards.forEach((c) => {
+      const ok = !q || c.dataset.find.includes(q);
+      c.hidden = !ok;
+      if (ok) vis++;
+    });
+    mainSecs.forEach((sec) => { sec.hidden = !$$('.tool-card:not([hidden])', sec).length; });
+    emptyMsg.hidden = vis > 0;
+  }
+
   app.append(
     h('section', { class: 'home' },
       h('div', { class: 'hero' },
         h('div', null,
           h('span', { class: 'pill' }, `Phiên bản ${VERSION}`),
           h('h1', null, 'Xử lý tài liệu PDF khép kín trên thiết bị'),
-          h('p', { class: 'lead' }, `${TOOLS.length} công cụ, cùng một trình tự: chọn tệp, thiết lập tuỳ chọn, xử lý, kiểm tra kết quả rồi tải về.`)),
+          h('p', { class: 'lead' }, `${TOOLS.length} công cụ chuẩn hoá theo quy trình 5 bước: Chọn tệp · Thiết lập · Xử lý · Kiểm tra · Tải về.`)),
         h('div', { class: 'safe' }, icon('shield'),
-          h('div', null, h('strong', null, 'Dữ liệu không rời khỏi thiết bị'),
-            h('p', null, 'Tệp được đọc và xử lý trong bộ nhớ trình duyệt, không gửi tới máy chủ nào. Dùng được cho chứng từ và hồ sơ khách hàng.')))),
-      ...GROUPS.map((g) => h('section', { class: 'group' },
-        h('div', { class: 'group-head' },
-          h('h2', { class: 'group-title' }, g.name),
-          g.desc ? h('p', { class: 'group-desc' }, g.desc) : null),
-        h('div', { class: 'grid' }, TOOLS.filter((t) => t.group === g.id).map((t) =>
-          h('a', { class: 'card tool-card', href: '#' + t.id, id: 'card-' + t.id },
-            h('span', { class: 'tile' }, icon(t.icon)),
-            h('span', { class: 'tc-body' },
-              h('span', { class: 'tc-title' }, t.name),
-              h('span', { class: 'tc-desc' }, t.desc)),
-            icon('chevron', 'ico chev'))))))));
+          h('div', null, h('strong', null, 'Bảo mật cục bộ tuyệt đối'),
+            h('p', null, 'Toàn bộ quá trình xử lý diễn ra trực tiếp trên trình duyệt, không truyền dữ liệu ra ngoài. Đáp ứng yêu cầu bảo mật hồ sơ, chứng từ nghiệp vụ.')))),
+      h('div', { class: 'home-bar' },
+        h('div', { class: 'home-search-wrap' },
+          icon('search', 'ico hs-ico'),
+          searchInp,
+          h('kbd', { class: 'kbd', title: 'Phím tắt mở tìm kiếm nhanh' }, 'Ctrl + K'))),
+      favSec,
+      ...mainSecs,
+      emptyMsg));
+  syncFavs();
 }
 
 function renderTool(tool) {
@@ -108,6 +216,7 @@ function renderTool(tool) {
   const ctx = {
     tool, files: [], state: {},
     val: (n) => formVal(sec, n),
+    onCleanup: (fn) => _activeCleanups.push(fn),
     progress: (i, n, label) => {
       prog.hidden = false;
       $('.bar > i', prog).style.width = (n ? Math.round((i / n) * 100) : 0) + '%';
@@ -195,11 +304,23 @@ function renderTool(tool) {
     ctx.files = tool.multiple ? ctx.files.concat(good) : [good[0]];
     filesChanged();
   }
+  let fileThumbUrls = [];
+  function revokeFileThumbs() {
+    for (const u of fileThumbUrls) URL.revokeObjectURL(u);
+    fileThumbUrls = [];
+  }
+  ctx.onCleanup(revokeFileThumbs);
   function paintFiles() {
+    revokeFileThumbs();
     fileList.innerHTML = '';
     let drag = null;
     ctx.files.forEach((f, i) => {
-      const thumb = /^image\//.test(f.type) ? h('img', { class: 'f-thumb', src: URL.createObjectURL(f) }) : h('span', { class: 'f-ico' }, icon('file'));
+      let thumb;
+      if (/^image\//.test(f.type)) {
+        const u = URL.createObjectURL(f);
+        fileThumbUrls.push(u);
+        thumb = h('img', { class: 'f-thumb', src: u });
+      } else thumb = h('span', { class: 'f-ico' }, icon('file'));
       const row = h('div', { class: 'file', draggable: !!tool.multiple },
         tool.multiple ? h('span', { class: 'f-idx' }, i + 1) : null, thumb,
         h('span', { class: 'f-name', title: f.name }, f.name), h('span', { class: 'f-size' }, fmtSize(f.size)),
@@ -270,11 +391,11 @@ function renderTool(tool) {
       const doc = await getPdfjs(f);
       pv.totals[fi] = doc.numPages;
       $('.side-count', side).textContent = `${doc.numPages}`;
-      const { cells } = await buildThumbs(sideBody, f, { width: 160 });
+      const { cells } = await buildThumbs(sideBody, f, { width: 160, root: sideBody });
       cells.forEach((c, i) => {
         c.append(h('div', { class: 'th-badge' }));
         c.classList.add('clickable');
-        c.addEventListener('click', () => (pickMode() ? togglePage(i) : gotoPage(i)));
+        c.addEventListener('click', (e) => (pickMode() ? togglePage(i, e.shiftKey) : gotoPage(i)));
         pv.cells.push(c);
       });
     } catch (e) { sideBody.append(h('p', { class: 'muted' }, 'Không xem trước được: ' + e.message)); }
@@ -318,12 +439,19 @@ function renderTool(tool) {
     for (let i = 0; i < a.length;) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(i === j ? `${a[i] + 1}` : `${a[i] + 1}-${a[j] + 1}`); i = j + 1; }
     return out.join(', ');
   }
-  function togglePage(i) {
+  function togglePage(i, shiftKey) {
     const inp = $('[name=pages]', ctx.opts);
     const total = pv.totals[0];
     let set;
     try { set = String(inp.value).trim() ? pageSet(inp.value, total) : new Set(); } catch { set = new Set(); }
-    set.has(i) ? set.delete(i) : set.add(i);
+    const turnOn = !set.has(i);
+    if (shiftKey && pv.lastPick != null && pv.lastPick < total) {
+      const [a, b] = [Math.min(pv.lastPick, i), Math.max(pv.lastPick, i)];
+      for (let k = a; k <= b; k++) turnOn ? set.add(k) : set.delete(k);
+    } else {
+      turnOn ? set.add(i) : set.delete(i);
+    }
+    pv.lastPick = i;
     inp.value = set.size === total ? '' : compactRanges(set);
     markPreview();
   }
@@ -342,8 +470,15 @@ function renderTool(tool) {
       legend.textContent = set ? `Đang chọn ${set.size}/${total} trang. Bấm trang để chọn/bỏ chọn.` : `Áp dụng cả ${total} trang. Bấm trang để chỉ chọn một số trang.`;
     } else legend.textContent = $$('.pg, .th[data-i]', ctx.work).length ? 'Bấm vào trang để chuyển tới trang đó.' : '';
   }
-  ctx.opts.addEventListener('input', () => markPreview());
+  const markPreviewRaf = rafThrottle(() => markPreview());
+  ctx.opts.addEventListener('input', markPreviewRaf);
   ctx.opts.addEventListener('change', () => markPreview());
+  ctx.onCleanup(() => {
+    if (pageIO) { pageIO.disconnect(); pageIO = null; }
+    if (sideBody._lazyIO) { sideBody._lazyIO.disconnect(); sideBody._lazyIO = null; }
+    if (ctx.work._lazyIO) { ctx.work._lazyIO.disconnect(); ctx.work._lazyIO = null; }
+    _cleanupPreview(result);
+  });
   async function run() {
     if (runBtn.disabled) return;
     runBtn.disabled = true;
@@ -370,13 +505,37 @@ function renderTool(tool) {
     const zipName = `${tool.id}-ket-qua.zip`;
     const preview = h('div', { class: 'preview' });
     const markDone = () => setStep(5);
+    let activeOut = outs[0];
+    const pdfOuts = outs.filter((o) => /\.pdf$/i.test(o.name));
+    let handoffBar = null;
+    if (pdfOuts.length) {
+      const nextSel = h('select', { class: 'handoff-sel', 'aria-label': 'Chọn công cụ xử lý tiếp theo' },
+        GROUPS.map((g) => {
+          const opts = TOOLS.filter((t) => t.group === g.id && t.accept !== 'image' && t.id !== tool.id)
+            .map((t) => h('option', { value: t.id }, t.name));
+          return opts.length ? h('optgroup', { label: g.name }, opts) : null;
+        }));
+      handoffBar = h('div', { class: 'handoff-bar' },
+        h('span', { class: 'handoff-lbl' }, 'Chuyển tiếp kết quả sang:'),
+        nextSel,
+        h('button', {
+          type: 'button', class: 'btn ghost sm',
+          onclick: () => {
+            const nextTool = TOOLS.find((t) => t.id === nextSel.value);
+            if (!nextTool) return;
+            const picked = nextTool.multiple ? pdfOuts : [/\.pdf$/i.test(activeOut.name) ? activeOut : pdfOuts[0]];
+            _handoffFiles = picked.map((o) => new File([o.blob], o.name, { type: 'application/pdf' }));
+            location.hash = '#' + nextTool.id;
+          },
+        }, icon('forward'), 'Mở công cụ tiếp theo'));
+    }
     result.append(...[
       h('h3', null, h('b', { class: 'n' }, '3'), 'Kiểm tra và tải về'),
       ...outs.filter((o) => o.note).slice(0, 1).map((o) => ui.note(o.note, 'ok')),
       h('div', { class: 'out-list' }, outs.slice(0, 200).map((o, i) => h('div', { class: 'out' + (i === 0 ? ' on' : '') },
         h('span', { class: 'f-ico' }, icon('file')),
         h('span', { class: 'f-name', title: o.name }, o.name), h('span', { class: 'f-size' }, fmtSize(o.blob.size)),
-        h('button', { class: 'btn ghost sm', onclick: (e) => { $$('.out', result).forEach((x) => x.classList.remove('on')); e.target.closest('.out').classList.add('on'); previewOut(preview, o); } }, 'Xem'),
+        h('button', { class: 'btn ghost sm', onclick: (e) => { activeOut = o; $$('.out', result).forEach((x) => x.classList.remove('on')); e.target.closest('.out').classList.add('on'); previewOut(preview, o); } }, 'Xem'),
         h('button', { class: 'btn sm', onclick: () => { download(o.blob, o.name); markDone(); } }, icon('download'), 'Tải về')))),
       outs.length > 200 ? h('p', { class: 'muted' }, `… và ${outs.length - 200} tệp khác (có trong tệp .zip).`) : null,
       h('div', { class: 'dl-bar' },
@@ -384,36 +543,58 @@ function renderTool(tool) {
           ? h('button', { class: 'btn primary lg', onclick: async () => { download(await zipOutputs(outs), zipName); markDone(); } }, icon('download'), `Tải tất cả ${outs.length} tệp (.zip)`)
           : h('button', { class: 'btn primary lg', onclick: () => { download(outs[0].blob, outs[0].name); markDone(); } }, icon('download'), 'Tải về'),
         h('button', { class: 'btn ghost', onclick: () => { location.hash = ''; location.hash = '#' + tool.id; } }, 'Xử lý tệp khác')),
+      handoffBar,
       preview].filter(Boolean));
     await previewOut(preview, outs[0]);
     result.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  if (_handoffFiles && _handoffFiles.length) {
+    const incoming = _handoffFiles;
+    _handoffFiles = null;
+    addFiles(incoming).then(() => toast(`Đã chuyển ${incoming.length} tệp sang “${tool.name}”.`));
+  }
+}
+
+function _cleanupPreview(root) {
+  if (!root) return;
+  if (root._prevDoc) { try { root._prevDoc.destroy(); } catch {} root._prevDoc = null; }
+  if (root._prevUrls) { for (const u of root._prevUrls) URL.revokeObjectURL(u); root._prevUrls = []; }
 }
 
 async function previewOut(box, o) {
+  _cleanupPreview(box);
+  const resHost = box.closest('.result');
+  if (resHost && resHost !== box) _cleanupPreview(resHost);
   box.innerHTML = '';
+  box._prevUrls = [];
   if (o.noPreview) { box.append(h('p', { class: 'muted' }, 'Tệp đã được bảo vệ bằng mật khẩu – không hiển thị xem trước.')); return; }
   const ext = (o.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase();
   if (ext === 'pdf') {
     const doc = await pdfjsFromBytes(new Uint8Array(await o.blob.arrayBuffer()));
+    box._prevDoc = doc;
+    if (resHost) resHost._prevDoc = doc;
     const max = Math.min(doc.numPages, 12);
     const grid = h('div', { class: 'thumbs' });
     box.append(h('p', { class: 'muted' }, `${o.name} · ${doc.numPages} trang`), grid);
     for (let i = 1; i <= max; i++) {
+      if (box._prevDoc !== doc) return;
       const c = await renderPage(doc, i, { maxWidth: 170 * DPR });
       c.style.width = '100%';
       grid.append(h('div', { class: 'th' }, h('div', { class: 'th-img' }, c), h('div', { class: 'th-cap' }, `Trang ${i}`)));
     }
     if (doc.numPages > max) box.append(h('p', { class: 'muted' }, `… còn ${doc.numPages - max} trang nữa.`));
   } else if (['png', 'jpg', 'jpeg'].includes(ext)) {
-    box.append(h('img', { class: 'img-prev', src: URL.createObjectURL(o.blob) }));
+    const u = URL.createObjectURL(o.blob);
+    box._prevUrls.push(u);
+    if (resHost) (resHost._prevUrls ||= []).push(u);
+    box.append(h('img', { class: 'img-prev', src: u }));
   } else if (ext === 'docx') {
     box.append(h('p', { class: 'muted' }, 'Nội dung trích xuất (xem trước dạng văn bản):'), h('pre', { class: 'text-prev' }, o.previewText || ''));
   } else if (ext === 'xlsx' && o.previewRows) {
     const cols = Math.max(1, ...o.previewRows.map((r) => r.length));
     box.append(h('p', { class: 'muted' }, 'Xem trước 40 dòng đầu:'),
       h('div', { class: 'xl-wrap' }, h('table', { class: 'xl' },
-        h('tr', null, h('th'), [...Array(cols)].map((_, i) => h('th', null, XLSX.utils.encode_col(i)))),
+        h('tr', null, h('th'), [...Array(cols)].map((_, i) => h('th', null, _colName(i)))),
         o.previewRows.map((r, ri) => h('tr', null, h('th', null, ri + 1), [...Array(cols)].map((_, i) => {
           const v = r[i];
           return h('td', { class: typeof v === 'number' ? 'num' : '' }, typeof v === 'number' ? v.toLocaleString('vi-VN') : (v ?? ''));
@@ -422,6 +603,7 @@ async function previewOut(box, o) {
 }
 
 function route() {
+  _runCleanups();
   const id = location.hash.slice(1);
   const tool = TOOLS.find((t) => t.id === id);
   window.scrollTo(0, 0);
@@ -429,5 +611,19 @@ function route() {
   renderNav.mark && renderNav.mark();
 }
 window.addEventListener('hashchange', route);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    const hs = $('#home-search');
+    if (hs) { hs.focus(); hs.select(); }
+    else if (renderNav.open) renderNav.open();
+  }
+});
+store.get(FAV_KEY, null).then((saved) => {
+  if (Array.isArray(saved)) {
+    _favIds = saved.filter((id) => TOOLS.some((t) => t.id === id));
+    if (!location.hash.slice(1)) renderHome();
+  }
+});
 renderNav();
 route();

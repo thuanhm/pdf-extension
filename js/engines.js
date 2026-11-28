@@ -137,11 +137,25 @@ async function pdfiumFindText(bytes, re, check) {
   return out;
 }
 
-/* ---------- Bể Web Worker dùng chung ---------- */
+/* ---------- Bể Web Worker dùng chung (tự thu hồi sau khi nhàn rỗi) ---------- */
 class WorkerPool {
-  constructor(url, size, type) {
-    this.url = url; this.size = size; this.type = type;
-    this.workers = []; this.idle = []; this.queue = []; this.jobs = new Map(); this.seq = 0;
+  constructor(url, size, type, idleMs = 60000) {
+    this.url = url; this.size = size; this.type = type; this.idleMs = idleMs;
+    this.workers = []; this.idle = []; this.queue = []; this.jobs = new Map(); this.activeJob = new Map();
+    this.seq = 0; this._timer = null;
+  }
+  _cancelIdle() { if (this._timer) { clearTimeout(this._timer); this._timer = null; } }
+  _scheduleIdle() {
+    if (!this.idleMs || this.jobs.size || this.queue.length) return;
+    this._cancelIdle();
+    this._timer = setTimeout(() => this.terminate(), this.idleMs);
+  }
+  terminate() {
+    this._cancelIdle();
+    for (const w of this.workers) { try { w.terminate(); } catch {} }
+    this.workers.length = 0;
+    this.idle.length = 0;
+    this.activeJob.clear();
   }
   _spawn() {
     const w = new Worker(absUrl(this.url), this.type ? { type: this.type } : undefined);
@@ -149,19 +163,42 @@ class WorkerPool {
       const { id, ok, result, error } = e.data;
       const j = this.jobs.get(id);
       this.jobs.delete(id);
-      ok ? j.res(result) : j.rej(new Error(error));
+      this.activeJob.delete(w);
+      if (j) ok ? j.res(result) : j.rej(new Error(error));
       this._release(w);
     };
-    w.onerror = (e) => { console.error('worker error', e.message); };
+    w.onerror = (e) => {
+      console.error('worker error', e.message);
+      const jid = this.activeJob.get(w);
+      this.activeJob.delete(w);
+      if (jid != null) {
+        const j = this.jobs.get(jid);
+        this.jobs.delete(jid);
+        if (j) j.rej(new Error(e.message || 'Lỗi Web Worker'));
+      }
+      const idx = this.workers.indexOf(w);
+      if (idx >= 0) this.workers.splice(idx, 1);
+      try { w.terminate(); } catch {}
+      const next = this.queue.shift();
+      if (next) this._send(this._spawn(), next);
+      else this._scheduleIdle();
+    };
     this.workers.push(w);
     return w;
   }
   _release(w) {
     const next = this.queue.shift();
-    if (next) this._send(w, next); else this.idle.push(w);
+    if (next) this._send(w, next);
+    else { this.idle.push(w); this._scheduleIdle(); }
   }
-  _send(w, job) { this.jobs.set(job.id, job); w.postMessage({ id: job.id, ...job.msg }, job.transfer || []); }
+  _send(w, job) {
+    this._cancelIdle();
+    this.jobs.set(job.id, job);
+    this.activeJob.set(w, job.id);
+    w.postMessage({ id: job.id, ...job.msg }, job.transfer || []);
+  }
   run(msg, transfer) {
+    this._cancelIdle();
     return new Promise((res, rej) => {
       const job = { id: ++this.seq, msg, transfer, res, rej };
       let w = this.idle.pop();
@@ -170,15 +207,28 @@ class WorkerPool {
     });
   }
 }
-let _imgPool = null, _scanPool = null;
+let _imgPool = null, _scanPool = null, _cmpPool = null;
 const imgPool = () => (_imgPool ||= new WorkerPool('js/img-worker.mjs', Math.max(2, CORES - 1), 'module'));
 const scanPool = () => (_scanPool ||= new WorkerPool('js/scan-worker.js', Math.max(2, CORES - 1)));
+const comparePool = () => (_cmpPool ||= new WorkerPool('js/compare-worker.js', Math.max(2, Math.min(4, CORES - 1))));
 
-/* ---------- OCR tiếng Việt ---------- */
-let _ocr = null;
+/* ---------- OCR tiếng Việt (nạp lười & tự giải phóng RAM sau 90 giây nhàn rỗi) ---------- */
+let _ocr = null, _ocrActive = 0, _ocrIdleTimer = null;
+function _touchOcrIdle() {
+  if (_ocrIdleTimer) { clearTimeout(_ocrIdleTimer); _ocrIdleTimer = null; }
+  if (_ocrActive > 0 || !_ocr) return;
+  _ocrIdleTimer = setTimeout(async () => {
+    if (_ocrActive > 0 || !_ocr) return;
+    const p = _ocr;
+    _ocr = null;
+    try { const sched = await p; await sched.terminate(); } catch {}
+  }, 90000);
+}
 function ocrScheduler(onStatus) {
+  if (_ocrIdleTimer) { clearTimeout(_ocrIdleTimer); _ocrIdleTimer = null; }
   if (!_ocr) {
     _ocr = (async () => {
+      if (typeof Tesseract === 'undefined') await loadScript('lib/tesseract/tesseract.min.js');
       const n = Math.max(1, Math.min(3, CORES - 1));
       const sched = Tesseract.createScheduler();
       for (let i = 0; i < n; i++) {
@@ -203,31 +253,39 @@ function ocrScheduler(onStatus) {
  * [{ text, conf, x, y, w, h, words: [{ text, conf, x, y, w, h }] }]
  */
 async function ocrPdfPage(pjs, num, { dpi = 300, rotate = 0, band = 0, onStatus } = {}) {
-  const sched = await ocrScheduler(onStatus);
-  let c = await renderPage(pjs, num, { scale: dpi / 72 });
-  if (rotate) {
-    const r = h('canvas', { width: rotate % 180 ? c.height : c.width, height: rotate % 180 ? c.width : c.height });
-    const g = r.getContext('2d');
-    g.translate(r.width / 2, r.height / 2); g.rotate((rotate * Math.PI) / 180); g.drawImage(c, -c.width / 2, -c.height / 2);
-    c.width = c.height = 0; c = r;
+  _ocrActive++;
+  let c = null;
+  try {
+    const sched = await ocrScheduler(onStatus);
+    c = await renderPage(pjs, num, { scale: dpi / 72 });
+    if (rotate) {
+      const r = h('canvas', { width: rotate % 180 ? c.height : c.width, height: rotate % 180 ? c.width : c.height });
+      const g = r.getContext('2d');
+      g.translate(r.width / 2, r.height / 2); g.rotate((rotate * Math.PI) / 180); g.drawImage(c, -c.width / 2, -c.height / 2);
+      c.width = c.height = 0; c = r;
+    }
+    if (band > 0 && band < 1) { // chỉ đọc dải giữa trang (dùng khi xác minh hướng – nhanh hơn)
+      const hh2 = Math.round(c.height * band), y0 = Math.round((c.height - hh2) / 2);
+      const b = h('canvas', { width: c.width, height: hh2 });
+      b.getContext('2d').drawImage(c, 0, y0, c.width, hh2, 0, 0, c.width, hh2);
+      c.width = c.height = 0; c = b;
+    }
+    const { data } = await sched.addJob('recognize', c, {}, { blocks: true, text: true });
+    c.width = c.height = 0; c = null;
+    const k = 72 / dpi;
+    const lines = [];
+    for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
+      const words = (l.words || []).filter((w) => w.text && w.text.trim()).map((w) => ({
+        text: w.text, conf: w.confidence, x: w.bbox.x0 * k, y: w.bbox.y0 * k, w: (w.bbox.x1 - w.bbox.x0) * k, h: (w.bbox.y1 - w.bbox.y0) * k,
+      }));
+      if (!words.length) continue;
+      lines.push({ text: words.map((w) => w.text).join(' '), conf: l.confidence, x: l.bbox.x0 * k, y: l.bbox.y0 * k,
+        w: (l.bbox.x1 - l.bbox.x0) * k, h: (l.bbox.y1 - l.bbox.y0) * k, words });
+    }
+    return { lines, conf: data.confidence, text: data.text || '' };
+  } finally {
+    if (c) c.width = c.height = 0;
+    _ocrActive--;
+    _touchOcrIdle();
   }
-  if (band > 0 && band < 1) { // chỉ đọc dải giữa trang (dùng khi xác minh hướng – nhanh hơn)
-    const hh2 = Math.round(c.height * band), y0 = Math.round((c.height - hh2) / 2);
-    const b = h('canvas', { width: c.width, height: hh2 });
-    b.getContext('2d').drawImage(c, 0, y0, c.width, hh2, 0, 0, c.width, hh2);
-    c.width = c.height = 0; c = b;
-  }
-  const { data } = await sched.addJob('recognize', c, {}, { blocks: true, text: true });
-  c.width = c.height = 0;
-  const k = 72 / dpi;
-  const lines = [];
-  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
-    const words = (l.words || []).filter((w) => w.text && w.text.trim()).map((w) => ({
-      text: w.text, conf: w.confidence, x: w.bbox.x0 * k, y: w.bbox.y0 * k, w: (w.bbox.x1 - w.bbox.x0) * k, h: (w.bbox.y1 - w.bbox.y0) * k,
-    }));
-    if (!words.length) continue;
-    lines.push({ text: words.map((w) => w.text).join(' '), conf: l.confidence, x: l.bbox.x0 * k, y: l.bbox.y0 * k,
-      w: (l.bbox.x1 - l.bbox.x0) * k, h: (l.bbox.y1 - l.bbox.y0) * k, words });
-  }
-  return { lines, conf: data.confidence, text: data.text || '' };
 }

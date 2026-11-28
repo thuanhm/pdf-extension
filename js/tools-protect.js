@@ -57,7 +57,7 @@ async function preparePdf(file) {
 
 TOOLS.push({
   id: 'protect', noUploadPreview: true, group: 'secure', icon: 'lock', name: 'Đặt mật khẩu & quyền',
-  desc: 'Đặt, đổi hoặc gỡ mật khẩu và quyền in, sao chép nội dung',
+  desc: 'Mã hoá AES-256 và phân quyền in ấn, sao chép',
   accept: 'pdf', multiple: true, rawPdf: true, runLabel: 'Áp dụng thiết lập',
   init(ctx) {
     const upd = () => {
@@ -77,7 +77,7 @@ TOOLS.push({
           ui.field('Cho phép in', ui.select('print', [['full', 'In chất lượng cao'], ['low', 'Chỉ in chất lượng thấp'], ['none', 'Không cho in']], 'full')),
           ui.field('Cho phép chỉnh sửa', ui.select('modify', [['all', 'Mọi chỉnh sửa'], ['annotate', 'Chỉ ghi chú, điền biểu mẫu'], ['form', 'Chỉ điền biểu mẫu'], ['assembly', 'Chỉ sắp xếp trang'], ['none', 'Không cho sửa']], 'none'))),
         ui.check('extract', 'Cho phép sao chép chữ và hình ảnh', false),
-        ui.note('Mã hoá AES-256 (chuẩn PDF 2.0), mở được bằng Adobe Reader, trình duyệt Chrome/Edge, Foxit… Hãy lưu mật khẩu cẩn thận – không có cách khôi phục nếu quên.', 'warn')),
+        ui.note('Mã hoá chuẩn AES-256 (PDF 2.0), tương thích mọi trình đọc PDF phổ biến. Vui lòng lưu giữ mật khẩu cẩn thận — tệp không thể khôi phục nếu quên mật khẩu.', 'warn')),
       h('div', { id: 'pr-unlock', hidden: true },
         ui.field('Mật khẩu hiện tại', h('input', { type: 'password', name: 'cpw', autocomplete: 'off', placeholder: 'Bỏ trống nếu tệp chỉ bị hạn chế quyền' }),
           'Dùng chung cho tất cả tệp đã chọn. Tệp nào sai mật khẩu sẽ được hỏi lại.')),

@@ -4,7 +4,7 @@
 /* ---------- PDF sang ảnh ---------- */
 TOOLS.push({
   id: 'pdf2img', group: 'convert', icon: 'toimg', name: 'Xuất sang ảnh',
-  desc: 'Kết xuất từng trang thành tệp PNG hoặc JPG ở độ phân giải chỉ định',
+  desc: 'Kết xuất trang PDF sang ảnh PNG hoặc JPG sắc nét',
   accept: 'pdf', runLabel: 'Xuất ảnh',
   init(ctx) {
     ctx.opts.append(
@@ -19,15 +19,15 @@ TOOLS.push({
     const doc = await getPdfjs(f);
     const sel = [...pageSet(ctx.val('pages'), doc.numPages)].sort((a, b) => a - b);
     const fmt = ctx.val('fmt'), dpi = +ctx.val('dpi'), q = ctx.val('q');
-    const outs = [];
-    for (let k = 0; k < sel.length; k++) {
-      ctx.progress(k, sel.length, `Đang xuất trang ${sel[k] + 1}`);
-      const c = await renderPage(doc, sel[k] + 1, { scale: dpi / 72 });
+    const pad = String(doc.numPages).length;
+    let done = 0;
+    return pMap(sel, async (pi) => {
+      const c = await renderPage(doc, pi + 1, { scale: dpi / 72 });
       const blob = await canvasToBlob(c, fmt === 'png' ? 'image/png' : 'image/jpeg', q);
       c.width = c.height = 0;
-      outs.push({ name: `${baseName(f.name)}_trang_${String(sel[k] + 1).padStart(String(doc.numPages).length, '0')}.${fmt}`, blob });
-    }
-    return outs;
+      ctx.progress(++done, sel.length, `Đã xuất ${done}/${sel.length} trang`);
+      return { name: `${baseName(f.name)}_trang_${String(pi + 1).padStart(pad, '0')}.${fmt}`, blob };
+    }, Math.min(4, CORES));
   },
 });
 
@@ -61,6 +61,7 @@ async function extractLinesAuto(pjs, num, useOcr, status) {
   // trang trắng thì không cần OCR
   const c = await renderPage(pjs, num, { maxWidth: 200 });
   const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  c.width = c.height = 0;
   let ink = 0; for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 600) ink++;
   if (ink / (px.length / 4) < 0.002) return r;
   status && status(`OCR trang ${num}…`);
@@ -121,7 +122,7 @@ function parseNum(s) {
 /* ---------- PDF sang Word/Excel ---------- */
 TOOLS.push({
   id: 'pdf2office', group: 'convert', icon: 'tooffice', name: 'Xuất sang Word / Excel',
-  desc: 'Trích xuất văn bản và bảng biểu sang tệp .docx hoặc .xlsx',
+  desc: 'Trích xuất văn bản, bảng biểu sang .docx, .xlsx',
   accept: 'pdf', runLabel: 'Xuất tệp',
   init(ctx) {
     const upd = () => {
@@ -139,7 +140,7 @@ TOOLS.push({
         ui.check('nums', 'Tự nhận dạng số (1.234.567,89 → số)', true)),
       ui.field('Trang cần chuyển', ui.text('pages', '', 'Bỏ trống = tất cả')),
       ui.check('useOcr', 'Nhận dạng chữ (OCR) cho trang scan không có lớp chữ', true),
-      ui.note('Chuyển đổi chạy ngay trên máy, không cần Internet. Trang scan được nhận dạng chữ tiếng Việt (OCR) trước khi chuyển – nên soát lại số liệu quan trọng.'),
+      ui.note('Hỗ trợ trích xuất trực tiếp từ lớp văn bản hoặc kết hợp OCR tiếng Việt đối với bản scan. Khuyến nghị kiểm tra lại số liệu sau khi chuyển đổi.'),
     );
   },
   async run(ctx) {
@@ -149,24 +150,36 @@ TOOLS.push({
     return ctx.val('target') === 'xlsx' ? this.toXlsx(ctx, f, doc, sel) : this.toDocx(ctx, f, doc, sel);
   },
   async toDocx(ctx, f, doc, sel) {
+    if (typeof docx === 'undefined') await loadScript('lib/docx.umd.js');
     const D = docx;
-    const sections = [];
-    let preview = '', chars = 0;
-    for (let k = 0; k < sel.length; k++) {
-      ctx.progress(k, sel.length, `Đang xử lý trang ${sel[k] + 1}`);
-      const pg = await doc.getPage(sel[k] + 1);
+    const imgMode = ctx.val('wmode') === 'image', useOcr = ctx.val('useOcr');
+    let done = 0;
+    const pageData = await pMap(sel, async (pi) => {
+      const pg = await doc.getPage(pi + 1);
       const vp = pg.getViewport({ scale: 1 });
-      const pageProps = { page: { size: { width: Math.round(vp.width * 20), height: Math.round(vp.height * 20) } } };
-      if (ctx.val('wmode') === 'image') {
-        const c = await renderPage(doc, sel[k] + 1, { scale: 150 / 72 });
+      if (imgMode) {
+        const c = await renderPage(doc, pi + 1, { scale: 150 / 72 });
         const data = new Uint8Array(await (await canvasToBlob(c, 'image/png')).arrayBuffer());
         c.width = c.height = 0;
+        ctx.progress(++done, sel.length, `Đã xử lý ${done}/${sel.length} trang`);
+        return { pi, vp, data };
+      }
+      const { lines } = await extractLinesAuto(doc, pi + 1, useOcr, (m) => ctx.progress(done, sel.length, m));
+      ctx.progress(++done, sel.length, `Đã xử lý ${done}/${sel.length} trang`);
+      return { pi, vp, lines };
+    }, 3);
+    const sections = [];
+    let preview = '', chars = 0;
+    for (const item of pageData) {
+      const { pi, vp } = item;
+      const pageProps = { page: { size: { width: Math.round(vp.width * 20), height: Math.round(vp.height * 20) } } };
+      if (imgMode) {
         pageProps.page.margin = { top: 0, right: 0, bottom: 0, left: 0, header: 0, footer: 0 };
         sections.push({ properties: pageProps, children: [new D.Paragraph({ spacing: { before: 0, after: 0 }, children: [
-          new D.ImageRun({ data, transformation: { width: Math.floor(vp.width * 96 / 72) - 2, height: Math.floor(vp.height * 96 / 72) - 4 } })] })] });
+          new D.ImageRun({ data: item.data, transformation: { width: Math.floor(vp.width * 96 / 72) - 2, height: Math.floor(vp.height * 96 / 72) - 4 } })] })] });
         continue;
       }
-      const { lines } = await extractLinesAuto(doc, sel[k] + 1, ctx.val('useOcr'), (m) => ctx.progress(k, sel.length, m));
+      const lines = item.lines;
       const minX = lines.length ? Math.min(...lines.map((l) => l.items[0].x)) : 0;
       const margin = Math.max(18, Math.min(72, minX));
       pageProps.page.margin = { top: 720, bottom: 720, left: Math.round(margin * 20), right: Math.round(margin * 20) };
@@ -188,21 +201,27 @@ TOOLS.push({
         }));
         prevY = l.y; prevSize = l.size;
       }
-      if (!paras.length) paras.push(new D.Paragraph({ children: [new D.TextRun({ text: `[Trang ${sel[k] + 1} không có lớp chữ – có thể là bản scan]`, italics: true, color: '888888' })] }));
+      if (!paras.length) paras.push(new D.Paragraph({ children: [new D.TextRun({ text: `[Trang ${pi + 1} không có lớp chữ – có thể là bản scan]`, italics: true, color: '888888' })] }));
       sections.push({ properties: pageProps, children: paras });
     }
-    if (ctx.val('wmode') === 'text' && chars === 0) throw new Error('Không lấy được chữ nào. Nếu là bản scan, hãy bật OCR hoặc chọn chế độ “Giữ nguyên bố cục (ảnh trang)”.');
+    if (!imgMode && chars === 0) throw new Error('Không lấy được chữ nào. Nếu là bản scan, hãy bật OCR hoặc chọn chế độ “Giữ nguyên bố cục (ảnh trang)”.');
     const blob = await D.Packer.toBlob(new D.Document({ creator: 'Bo cong cu PDF', styles: { default: { document: { run: { font: 'Times New Roman' } } } }, sections }));
     return [{ name: `${baseName(f.name)}.docx`, blob, previewText: preview || '(Tài liệu dạng ảnh trang)',
       note: `Đã chuyển ${sel.length} trang sang Word.` }];
   },
   async toXlsx(ctx, f, doc, sel) {
+    if (typeof XLSX === 'undefined') await loadScript('lib/xlsx.full.min.js');
     const wb = XLSX.utils.book_new();
-    const one = ctx.val('xmode') === 'one', nums = ctx.val('nums');
+    const one = ctx.val('xmode') === 'one', nums = ctx.val('nums'), useOcr = ctx.val('useOcr');
+    let done = 0;
+    const extracted = await pMap(sel, async (pi) => {
+      const r = await extractLinesAuto(doc, pi + 1, useOcr, (m) => ctx.progress(done, sel.length, m));
+      ctx.progress(++done, sel.length, `Đã xử lý ${done}/${sel.length} trang`);
+      return r.lines;
+    }, 3);
     let all = [], allPct = [], firstRows = null, cellCount = 0;
     for (let k = 0; k < sel.length; k++) {
-      ctx.progress(k, sel.length, `Đang xử lý trang ${sel[k] + 1}`);
-      const { lines } = await extractLinesAuto(doc, sel[k] + 1, ctx.val('useOcr'), (m) => ctx.progress(k, sel.length, m));
+      const lines = extracted[k];
       const rowsCells = lines.map(lineCells);
       // gom vị trí cột
       const xs = rowsCells.flat().map((c) => c.x).sort((a, b) => a - b);
@@ -260,6 +279,7 @@ async function detectPaper(file) {
   g.drawImage(img, 0, 0, w, hh);
   img.close();
   const d = g.getImageData(0, 0, w, hh).data;
+  c.width = c.height = 0;
   const hist = new Uint32Array(256), gray = new Uint8Array(w * hh);
   for (let i = 0; i < gray.length; i++) { const v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; gray[i] = v; hist[v]++; }
   let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
@@ -285,7 +305,7 @@ async function detectPaper(file) {
 
 TOOLS.push({
   id: 'img2pdf', group: 'convert', icon: 'img2pdf', name: 'Tạo PDF từ ảnh',
-  desc: 'Đóng gói ảnh rời hoặc ảnh chụp tài liệu thành một tệp PDF',
+  desc: 'Đóng gói ảnh rời và căn phẳng ảnh chụp tài liệu',
   accept: 'image', multiple: true, runLabel: 'Tạo tài liệu',
   init(ctx) {
     const toggle = () => { ctx.work.hidden = !ctx.val('warp'); };
@@ -297,20 +317,28 @@ TOOLS.push({
         ui.field('Hướng giấy', ui.select('orient', [['auto', 'Tự động theo ảnh'], ['portrait', 'Dọc'], ['landscape', 'Ngang']], 'auto'))),
       ui.row(ui.field('Lề', ui.select('margin', [['0', 'Không lề'], ['20', 'Lề nhỏ (7 mm)'], ['40', 'Lề lớn (14 mm)']], '20')),
         ui.field('Tên tệp kết quả', ui.text('outName', 'Anh_sang_PDF'))),
-      ui.note('Hỗ trợ JPG, PNG, WEBP, GIF, BMP. Kéo thả danh sách để sắp xếp thứ tự trang. Khi bật nắn thẳng: kéo 4 chấm tròn để chỉnh lại góc giấy nếu nhận sai.'),
+      ui.note('Hỗ trợ JPG, PNG, WEBP, GIF, BMP. Kéo thả để sắp xếp thứ tự; khi bật căn phẳng ảnh chụp, có thể kéo 4 góc để tinh chỉnh vùng trang giấy.'),
     );
     ctx.work.hidden = true;
   },
   async onFiles(ctx) {
     const st = ctx.state;
     st.quads = st.quads || new Map();
+    if (st.urls) { for (const u of st.urls) URL.revokeObjectURL(u); }
+    st.urls = [];
+    if (!st.cleanBound) {
+      st.cleanBound = true;
+      ctx.onCleanup(() => { if (st.urls) { for (const u of st.urls) URL.revokeObjectURL(u); st.urls = []; } });
+    }
     ctx.work.className = 'warp-grid';
     ctx.work.hidden = !ctx.val('warp');
     ctx.work.innerHTML = '';
     for (const f of ctx.files) {
       if (!st.quads.has(f)) { try { st.quads.set(f, await detectPaper(f)); } catch { st.quads.set(f, { quad: [[0, 0], [1, 0], [1, 1], [0, 1]], found: false }); } }
       const info = st.quads.get(f);
-      const img = h('img', { src: URL.createObjectURL(f), draggable: false });
+      const u = URL.createObjectURL(f);
+      st.urls.push(u);
+      const img = h('img', { src: u, draggable: false });
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 1000 1000'); svg.setAttribute('preserveAspectRatio', 'none');
       const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
@@ -355,6 +383,7 @@ TOOLS.push({
         const c = h('canvas', { width: im.naturalWidth, height: im.naturalHeight });
         const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
         r = { bytes: new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', 0.92)).arrayBuffer()), jpg: true };
+        c.width = c.height = 0;
       }
       ctx.progress(++done, ctx.files.length, warpOn ? `Đã nắn ${done}/${ctx.files.length} ảnh` : `Đã đọc ${done}/${ctx.files.length} ảnh`);
       return r;

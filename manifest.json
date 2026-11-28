@@ -3,7 +3,7 @@
   "name": "Bộ công cụ PDF",
   "short_name": "PDF Tools",
   "version": "2.2.0",
-  "description": "18 công cụ xử lý tài liệu PDF chạy cục bộ trong trình duyệt: gộp, tách, quản lý trang, giảm dung lượng, xuất Word/Excel/ảnh, nhận dạng ký tự tiếng Việt, chuẩn hoá bản scan, mật khẩu, xoá thông tin mật và ký tài liệu. Tệp không được gửi tới máy chủ.",
+  "description": "Bộ công cụ xử lý PDF chuyên nghiệp chạy cục bộ trên trình duyệt: biên tập trang, ghép scan 2 mặt, đánh số bút lục, tối ưu dung lượng, chuyển đổi Word/Excel/ảnh, OCR tiếng Việt và bảo mật tài liệu.",
   "action": {
     "default_title": "Mở Bộ công cụ PDF",
     "default_icon": {

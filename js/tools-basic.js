@@ -1,21 +1,21 @@
 'use strict';
 /* ===== Nhóm 1: Thao tác cơ bản ===== */
 const GROUPS = [
-  { id: 'basic', name: 'Tác vụ cơ bản', desc: 'Gộp, tách, sắp xếp và giảm dung lượng tài liệu' },
-  { id: 'convert', name: 'Chuyển đổi định dạng', desc: 'Xuất sang Word, Excel, ảnh và nhận dạng ký tự' },
-  { id: 'edit', name: 'Chỉnh sửa nội dung', desc: 'Sửa văn bản, chú thích, hình mờ và chuẩn hoá bản scan' },
-  { id: 'secure', name: 'Bảo mật & chữ ký', desc: 'Mật khẩu, xoá thông tin mật và ký tài liệu' },
+  { id: 'basic', name: 'Tác vụ cơ bản', desc: 'Gộp, tách, xoay, đối chiếu và tối ưu dung lượng' },
+  { id: 'convert', name: 'Chuyển đổi định dạng', desc: 'Chuyển đổi hai chiều với Word, Excel, hình ảnh và OCR' },
+  { id: 'edit', name: 'Chỉnh sửa nội dung', desc: 'Biên tập văn bản, chú thích, đóng dấu mờ và chuẩn hoá bản scan' },
+  { id: 'secure', name: 'Bảo mật & chữ ký', desc: 'Mã hoá mật khẩu, xoá vĩnh viễn dữ liệu mật và ký tài liệu' },
 ];
 const TOOLS = [];
 
 /* ---------- Gộp PDF ---------- */
 TOOLS.push({
   id: 'merge', group: 'basic', icon: 'merge', name: 'Gộp tài liệu',
-  desc: 'Ghép nhiều tệp PDF thành một tài liệu theo thứ tự đã sắp',
+  desc: 'Kết hợp nhiều tệp PDF theo thứ tự chỉ định',
   accept: 'pdf', multiple: true, minFiles: 2, runLabel: 'Gộp tài liệu',
   init(ctx) {
     ctx.opts.append(
-      ui.note('Kéo thả các dòng trong danh sách tệp (hoặc dùng nút ▲▼) để sắp xếp thứ tự gộp.'),
+      ui.note('Kéo thả hoặc dùng nút ▲▼ để sắp xếp thứ tự tệp trước khi gộp.'),
       ui.field('Tên tệp kết quả', ui.text('outName', 'Tai_lieu_gop')),
     );
   },
@@ -34,7 +34,7 @@ TOOLS.push({
 /* ---------- Tách PDF ---------- */
 TOOLS.push({
   id: 'split', group: 'basic', icon: 'split', name: 'Tách tài liệu',
-  desc: 'Chia một tệp thành nhiều tệp theo khoảng trang hoặc số trang mỗi tệp',
+  desc: 'Phân tách tệp theo khoảng trang hoặc định mức',
   accept: 'pdf', runLabel: 'Tách tài liệu',
   init(ctx) {
     const upd = () => {
@@ -152,7 +152,8 @@ async function recompressImages(doc, { maxDim, quality, onProgress }) {
   let done = 0, replaced = 0, saved = 0;
   await pMap(jobs, async (j) => {
     try {
-      const r = await imgPool().run({ op: 'image', kind: j.kind, pre: j.pre, bytes: j.bytes.slice(), w: j.w, h: j.h, comps: j.comps, predictor: j.predictor, maxDim, quality });
+      const buf = j.bytes.slice();
+      const r = await imgPool().run({ op: 'image', kind: j.kind, pre: j.pre, bytes: buf, w: j.w, h: j.h, comps: j.comps, predictor: j.predictor, maxDim, quality }, [buf.buffer]);
       if (r.bytes.length < j.oldSize * 0.9) {
         const nd = ctxt.obj({ Type: 'XObject', Subtype: 'Image', Width: r.w, Height: r.h, ColorSpace: r.gray ? 'DeviceGray' : 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode' });
         for (const k of ['SMask', 'Mask', 'Interpolate', 'Intent', 'OC']) { const v = j.d.get(N(k)); if (v) nd.set(N(k), v); }
@@ -167,40 +168,81 @@ async function recompressImages(doc, { maxDim, quality, onProgress }) {
 
 TOOLS.push({
   id: 'compress', group: 'basic', icon: 'compress', name: 'Giảm dung lượng',
-  desc: 'Nén ảnh bên trong tài liệu, giữ nguyên lớp văn bản và khả năng tìm kiếm',
+  desc: 'Tối ưu dung lượng tệp, bảo toàn lớp văn bản',
   accept: 'pdf', multiple: true, runLabel: 'Giảm dung lượng',
   init(ctx) {
     ctx.opts.append(
-      ui.field('Mức nén', ui.radios('level', [
+      ui.field('Mức nén tiêu chuẩn', ui.radios('level', [
         ['light', 'Không mất dữ liệu'],
         ['medium', 'Cân bằng (khuyên dùng)'],
         ['strong', 'Mạnh'],
         ['raster', 'Tối đa – ảnh hoá trang'],
       ], 'medium')),
-      ui.note('“Không mất dữ liệu”: tối ưu cấu trúc bằng qpdf, không đụng tới ảnh. “Cân bằng/Mạnh”: nén lại từng ảnh bằng MozJPEG (song song nhiều luồng) – chữ, bảng, chữ ký số hoá… vẫn giữ nguyên, bôi đen/sao chép được. “Tối đa”: chuyển mỗi trang thành ảnh – chỉ dùng cho bản scan cần gửi gấp, chữ sẽ không còn chọn được.'),
+      ui.row(
+        ui.field('Giới hạn dung lượng tối đa (MB – tuỳ chọn)', ui.num('targetMb', '', 0.1, 500, 0.5),
+          'Nhập mức trần (VD: 2 hoặc 5 MB để nộp hồ sơ trực tuyến). Bỏ trống nếu nén theo mức chọn ở trên.'),
+        h('div', { class: 'field', style: { justifyContent: 'center' } },
+          ui.check('keepText', 'Luôn giữ lớp văn bản (không ảnh hoá trang khi dò mức trần)', false))),
+      ui.note('• Không mất dữ liệu: tối ưu cấu trúc tệp (qpdf), giữ nguyên chất lượng ảnh.\n• Cân bằng / Mạnh: nén lại ảnh nhúng (MozJPEG), bảo toàn văn bản và chữ ký số hoá.\n• Giới hạn MB: tự động dò thang nén từ nhẹ đến mạnh cho tới khi đạt dung lượng yêu cầu.'),
     );
+    const inp = $('[name=targetMb]', ctx.opts);
+    inp.placeholder = 'Bỏ trống = không giới hạn (VD: 2, 5)';
+  },
+  async rasterCompress(f, dpi, quality, step) {
+    const src = await getPdfjs(f);
+    const out = await PDFDocument.create();
+    let done = 0;
+    const pages = await pMap([...Array(src.numPages).keys()], async (k) => {
+      const pg = await src.getPage(k + 1);
+      const vp = pg.getViewport({ scale: 1 });
+      const c = await renderPage(src, k + 1, { scale: dpi / 72 });
+      const id = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      c.width = c.height = 0;
+      const r = await imgPool().run({ op: 'encodeRaw', rgba: id.data.buffer, w: id.width, h: id.height, quality }, [id.data.buffer]);
+      step(`Ảnh hoá (${dpi} dpi) trang ${++done}/${src.numPages}`);
+      return { vp, bytes: r.bytes };
+    }, CORES);
+    for (const p of pages) {
+      const jpg = await out.embedJpg(p.bytes);
+      out.addPage([p.vp.width, p.vp.height]).drawImage(jpg, { x: 0, y: 0, width: p.vp.width, height: p.vp.height });
+    }
+    return out.save({ useObjectStreams: true });
+  },
+  async compressToTarget(f, orig, targetBytes, keepText, step) {
+    if (orig.length <= targetBytes) return { bytes: orig, reached: true, alreadyUnder: true };
+    let best = orig;
+    const pick = (b) => { if (b && b.length < best.length) best = b; return best.length <= targetBytes; };
+
+    step(`Bước 1: Tối ưu cấu trúc không mất dữ liệu · ${f.name}`);
+    try { if (pick(await qpdfCompress(orig))) return { bytes: best, reached: true }; } catch {}
+
+    const imgLadder = [[2000, 72], [1500, 55], [1150, 42], [850, 32]];
+    for (let s = 0; s < imgLadder.length; s++) {
+      const [maxDim, quality] = imgLadder[s];
+      const doc = await loadPdfLib(orig);
+      const r = await recompressImages(doc, { maxDim, quality, onProgress: (i, n) => step(`Dò mức nén ảnh ${s + 1}/${imgLadder.length} (${i}/${n}) · ${f.name}`) });
+      if (!r.replaced) break; // không có ảnh nào giảm thêm được ở nấc này thì thử nấc thấp hơn nếu tổng số ảnh > 0
+      let cand = await doc.save({ useObjectStreams: true });
+      try { const qc = await qpdfCompress(cand); if (qc.length < cand.length) cand = qc; } catch {}
+      if (pick(cand)) return { bytes: best, reached: true };
+      if (!r.total) break;
+    }
+
+    if (!keepText) {
+      const rasterLadder = [[130, 58], [105, 48], [85, 38], [72, 30]];
+      for (const [dpi, quality] of rasterLadder) {
+        let cand = await this.rasterCompress(f, dpi, quality, step);
+        try { const qc = await qpdfCompress(cand); if (qc.length < cand.length) cand = qc; } catch {}
+        if (pick(cand)) return { bytes: best, reached: true, rasterized: true };
+      }
+    }
+    return { bytes: best, reached: best.length <= targetBytes };
   },
   async compressOne(ctx, f, level, step) {
     const orig = await readBytes(f);
     let bytes;
     if (level === 'raster') {
-      const src = await getPdfjs(f);
-      const out = await PDFDocument.create();
-      const pages = await pMap([...Array(src.numPages).keys()], async (k) => {
-        const pg = await src.getPage(k + 1);
-        const vp = pg.getViewport({ scale: 1 });
-        const c = await renderPage(src, k + 1, { scale: 120 / 72 });
-        const id = c.getContext('2d').getImageData(0, 0, c.width, c.height);
-        c.width = c.height = 0;
-        const r = await imgPool().run({ op: 'encodeRaw', rgba: id.data.buffer, w: id.width, h: id.height, quality: 55 }, [id.data.buffer]);
-        step(`Ảnh hoá trang ${k + 1}/${src.numPages}`);
-        return { vp, bytes: r.bytes };
-      }, CORES);
-      for (const p of pages) {
-        const jpg = await out.embedJpg(p.bytes);
-        out.addPage([p.vp.width, p.vp.height]).drawImage(jpg, { x: 0, y: 0, width: p.vp.width, height: p.vp.height });
-      }
-      bytes = await out.save({ useObjectStreams: true });
+      bytes = await this.rasterCompress(f, 120, 55, step);
     } else {
       let work = orig;
       if (level !== 'light') {
@@ -218,19 +260,39 @@ TOOLS.push({
   },
   async run(ctx) {
     const level = ctx.val('level');
+    const targetMb = ctx.val('targetMb');
+    const hasTarget = Number.isFinite(targetMb) && targetMb > 0;
+    const targetBytes = hasTarget ? Math.round(targetMb * 1048576) : 0;
+    const keepText = ctx.val('keepText');
     const outs = [];
-    let tb = 0, ta = 0;
+    let tb = 0, ta = 0, missed = 0;
     for (let i = 0; i < ctx.files.length; i++) {
       const f = ctx.files[i];
-      const bytes = await this.compressOne(ctx, f, level, (m) => ctx.progress(i, ctx.files.length, m));
+      let bytes, meta = null;
+      if (hasTarget) {
+        const orig = await readBytes(f);
+        meta = await this.compressToTarget(f, orig, targetBytes, keepText, (m) => ctx.progress(i, ctx.files.length, m));
+        bytes = meta.bytes;
+        if (!meta.reached) missed++;
+      } else {
+        bytes = await this.compressOne(ctx, f, level, (m) => ctx.progress(i, ctx.files.length, m));
+      }
       tb += f.size; ta += bytes.length;
       const same = bytes.length >= f.size;
-      outs.push({ name: `${baseName(f.name)}_nen.pdf`, blob: pdfBlob(bytes),
-        note: same ? `Tệp đã tối ưu sẵn (${fmtSize(f.size)}) – giữ nguyên bản gốc.` : `${fmtSize(f.size)} → ${fmtSize(bytes.length)} (giảm ${((1 - bytes.length / f.size) * 100).toFixed(1)}%)` });
+      let note;
+      if (meta && meta.alreadyUnder) note = `Đã nhỏ hơn mức trần ${targetMb} MB (${fmtSize(f.size)}) – giữ nguyên bản gốc.`;
+      else if (meta && !meta.reached) note = `${fmtSize(f.size)} → ${fmtSize(bytes.length)} (chưa đạt ≤ ${targetMb} MB; có thể tách nhỏ tệp${keepText ? ' hoặc bỏ tích “Luôn giữ lớp văn bản”' : ''}).`;
+      else note = same ? `Tệp đã tối ưu sẵn (${fmtSize(f.size)}) – giữ nguyên bản gốc.` : `${fmtSize(f.size)} → ${fmtSize(bytes.length)} (giảm ${((1 - bytes.length / f.size) * 100).toFixed(1)}%)`;
+      outs.push({ name: `${baseName(f.name)}_nen.pdf`, blob: pdfBlob(bytes), note });
     }
-    if (outs.length > 1) outs[0].note = `Tổng: ${fmtSize(tb)} → ${fmtSize(ta)} (giảm ${((1 - ta / tb) * 100).toFixed(1)}%) cho ${outs.length} tệp.`;
-    else if (ta >= tb) outs[0].note = `Tệp đã được tối ưu sẵn (${fmtSize(tb)}), không giảm thêm được ở mức này. Thử mức “Mạnh” nếu tệp có nhiều ảnh.`;
-    else outs[0].note = 'Dung lượng: ' + outs[0].note;
+    if (outs.length > 1) {
+      outs[0].note = `Tổng: ${fmtSize(tb)} → ${fmtSize(ta)} (giảm ${((1 - ta / tb) * 100).toFixed(1)}%) cho ${outs.length} tệp`
+        + (missed ? ` · ${missed} tệp chưa giảm được xuống dưới ${targetMb} MB.` : '.');
+    } else if (hasTarget) {
+      outs[0].note = 'Kết quả nén theo mức trần: ' + outs[0].note;
+    } else if (ta >= tb) {
+      outs[0].note = `Tệp đã được tối ưu sẵn (${fmtSize(tb)}), không giảm thêm được ở mức này. Thử mức “Mạnh” hoặc đặt giới hạn MB nếu tệp có nhiều ảnh.`;
+    } else outs[0].note = 'Dung lượng: ' + outs[0].note;
     return outs;
   },
 });
@@ -238,7 +300,7 @@ TOOLS.push({
 /* ---------- Xoay PDF ---------- */
 TOOLS.push({
   id: 'rotate', group: 'basic', icon: 'rotate', name: 'Xoay trang',
-  desc: 'Xoay trang theo góc 90, 180 hoặc 270 độ',
+  desc: 'Hiệu chỉnh hướng trang theo góc 90°, 180°, 270°',
   accept: 'pdf', runLabel: 'Áp dụng góc xoay',
   init(ctx) {
     const all = (d) => { ctx.state.rot = ctx.state.rot.map((r) => (r + d + 360) % 360); paint(); };
@@ -248,7 +310,7 @@ TOOLS.push({
       $('.th-badge', c).textContent = r ? `+${r}°` : '';
     });
     ctx.state.paint = paint;
-    ctx.opts.append(h('div', { class: 'toolbar' },
+    ctx.opts.append(h('div', { class: 'toolbar sticky' },
       h('button', { class: 'btn ghost', onclick: () => all(-90) }, icon('rotl'), 'Xoay tất cả trái'),
       h('button', { class: 'btn ghost', onclick: () => all(90) }, icon('rotr'), 'Xoay tất cả phải'),
       h('button', { class: 'btn ghost', onclick: () => { ctx.state.rot = ctx.state.rot.map(() => 0); paint(); } }, 'Đặt lại'),
@@ -278,7 +340,7 @@ TOOLS.push({
 /* ---------- Xoá trang trắng ---------- */
 TOOLS.push({
   id: 'blank', group: 'edit', icon: 'blank', name: 'Loại trang trống',
-  desc: 'Phát hiện trang không có nội dung và loại khỏi tài liệu',
+  desc: 'Tự động phát hiện và loại bỏ các trang trắng',
   accept: 'pdf', runLabel: 'Loại trang trống',
   init(ctx) {
     ctx.opts.append(
@@ -286,7 +348,7 @@ TOOLS.push({
         'Trang có tỉ lệ điểm mực ≤ ngưỡng được coi là trang trắng. Bản scan có nhiễu/đốm thì tăng lên 0,3–1%.'),
       h('div', { class: 'info', id: 'bl-info' }, 'Đang chờ tệp…'),
     );
-    $('[name=thr]', ctx.opts).addEventListener('input', () => this.mark(ctx));
+    $('[name=thr]', ctx.opts).addEventListener('input', rafThrottle(() => this.mark(ctx)));
   },
   mark(ctx) {
     const thr = ctx.val('thr');
@@ -298,7 +360,7 @@ TOOLS.push({
       const blank = st.override[i] ?? auto;
       st.remove[i] = blank;
       if (blank) n++;
-      const cell = $(`.th[data-i="${i}"]`, ctx.work);
+      const cell = st.cells ? st.cells[i] : $(`.th[data-i="${i}"]`, ctx.work);
       if (!cell) return;
       cell.classList.toggle('is-blank', blank);
       $('.th-badge', cell).textContent = ink == null ? '…' : (blank ? 'Sẽ xoá' : 'Giữ') + ` · ${(ink * 100).toFixed(2)}%`;
@@ -310,33 +372,34 @@ TOOLS.push({
   async onFiles(ctx) {
     const st = ctx.state;
     ctx.work.className = 'thumbs';
-    const { doc } = await buildThumbs(ctx.work, ctx.files[0], {
+    const { doc, cells } = await buildThumbs(ctx.work, ctx.files[0], {
       decorate: (cell, i) => {
         cell.append(h('div', { class: 'th-badge' }));
         cell.classList.add('clickable');
         cell.addEventListener('click', () => { st.override[i] = !st.remove[i]; this.mark(ctx); });
       },
     });
+    st.cells = cells;
     st.ink = Array(doc.numPages).fill(null);
     st.override = {};
     st.remove = [];
     st.done = false;
     const token = (st.token = {});
-    for (let i = 1; i <= doc.numPages; i++) {
+    ctx.onCleanup(() => { st.token = null; });
+    let doneN = 0;
+    await pMap([...Array(doc.numPages).keys()], async (k) => {
       if (st.token !== token) return;
-      const c = await renderPage(doc, i, { maxWidth: 200 });
-      const { width: w, height: hh } = c;
-      const data = c.getContext('2d').getImageData(0, 0, w, hh).data;
-      const mx = Math.floor(w * 0.04), my = Math.floor(hh * 0.04);
-      let ink = 0, tot = 0;
-      for (let y = my; y < hh - my; y++) for (let x = mx; x < w - mx; x++) {
-        const k = (y * w + x) * 4;
-        tot++;
-        if ((data[k] + data[k + 1] + data[k + 2]) / 3 < 200) ink++;
+      const c = await renderPage(doc, k + 1, { maxWidth: 200 });
+      const { width: W, height: H } = c;
+      const img = c.getContext('2d').getImageData(0, 0, W, H);
+      c.width = c.height = 0;
+      if (st.token !== token) return;
+      st.ink[k] = await scanPool().run({ op: 'ink', data: img.data.buffer, W, H }, [img.data.buffer]);
+      if (st.token === token && (++doneN % 5 === 0 || doneN === doc.numPages)) {
+        st.done = doneN === doc.numPages;
+        this.mark(ctx);
       }
-      st.ink[i - 1] = ink / tot;
-      if (i % 5 === 0 || i === doc.numPages) { st.done = i === doc.numPages; this.mark(ctx); await nextFrame(); }
-    }
+    }, CORES);
   },
   async run(ctx) {
     const st = ctx.state;

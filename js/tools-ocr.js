@@ -24,7 +24,7 @@ function addInvisibleText(page, font, lines) {
 
 TOOLS.push({
   id: 'ocr', group: 'convert', icon: 'ocr', name: 'Nhận dạng ký tự (OCR)',
-  desc: 'Tạo lớp văn bản tiếng Việt cho bản scan để tìm kiếm và sao chép được',
+  desc: 'Tạo lớp văn bản tiếng Việt tìm kiếm, sao chép',
   accept: 'pdf', runLabel: 'Nhận dạng ký tự',
   init(ctx) {
     ctx.opts.append(
@@ -35,7 +35,7 @@ TOOLS.push({
         ui.check('skipText', 'Bỏ qua trang đã có lớp chữ', true),
         ui.check('orient', 'Tự xoay trang đúng chiều trước khi nhận dạng', true),
         ui.check('txt', 'Xuất thêm tệp văn bản .txt', true)),
-      ui.note('Nhận dạng tiếng Việt (Tesseract LSTM) chạy ngay trên máy, song song nhiều luồng. Lớp chữ được đặt ẩn đúng vị trí bên dưới ảnh scan: tìm kiếm (Ctrl+F), bôi đen, sao chép được, hình thức trang giữ nguyên. Lần đầu chạy cần vài giây để nạp bộ nhận dạng. Chất lượng phụ thuộc bản scan – nên kiểm tra lại số liệu quan trọng.'),
+      ui.note('Tạo lớp văn bản tiếng Việt ẩn khớp dưới ảnh gốc, cho phép tìm kiếm (Ctrl+F) và sao chép mà không làm thay đổi hình thức trang. Vui lòng kiểm tra lại các số liệu quan trọng sau khi nhận dạng.'),
     );
   },
   async run(ctx) {

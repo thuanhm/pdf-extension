@@ -4,7 +4,7 @@
 /* ---------- Đổi tên PDF ---------- */
 TOOLS.push({
   id: 'rename', group: 'edit', icon: 'rename', name: 'Đổi tên tệp',
-  desc: 'Đặt lại tên cho một hoặc nhiều tệp theo mẫu đặt tên',
+  desc: 'Đổi tên tệp hàng loạt theo mẫu và sửa metadata',
   accept: 'pdf', multiple: true, runLabel: 'Đổi tên tệp',
   init(ctx) {
     const apply = () => {
@@ -61,7 +61,7 @@ TOOLS.push({
 /* ---------- Thêm hình mờ ---------- */
 TOOLS.push({
   id: 'watermark', group: 'edit', icon: 'watermark', name: 'Chèn hình mờ',
-  desc: 'Chèn hình mờ dạng văn bản hoặc hình ảnh lên các trang đã chọn',
+  desc: 'Đóng dấu mờ bảo mật dạng văn bản hoặc biểu trưng',
   accept: 'pdf', runLabel: 'Chèn hình mờ',
   init(ctx) {
     const upd = () => {
@@ -141,7 +141,7 @@ TOOLS.push({
 /* ---------- Ghi chú PDF ---------- */
 TOOLS.push({
   id: 'annotate', group: 'edit', icon: 'note', name: 'Chú thích & đánh dấu',
-  desc: 'Vẽ, tô sáng và chèn ghi chú lên trang tài liệu',
+  desc: 'Vẽ tay, tô sáng nội dung và gắn ghi chú trên trang',
   accept: 'pdf', runLabel: 'Lưu chú thích', wide: true,
   init(ctx) {
     const st = ctx.state;
@@ -302,7 +302,7 @@ TOOLS.push({
 /* ---------- Sửa chữ PDF ---------- */
 TOOLS.push({
   id: 'edittext', group: 'edit', icon: 'edit', name: 'Sửa nội dung văn bản',
-  desc: 'Chỉnh trực tiếp các đoạn văn bản sẵn có trong tài liệu',
+  desc: 'Chỉnh sửa trực tiếp văn bản hoặc thêm chữ mới',
   accept: 'pdf', runLabel: 'Lưu nội dung', wide: true,
   init(ctx) {
     const st = ctx.state;
@@ -319,7 +319,7 @@ TOOLS.push({
       h('label', { class: 'mini' }, ui.check('cover', 'Phủ màu nền', false), ui.color('bgcolor', '#ffffff')),
       h('label', { class: 'mini' }, 'Cỡ chữ mới', ui.num('nsize', 12, 4, 96)),
       h('span', { class: 'muted', id: 'et-count' }, ''));
-    ctx.opts.append(tb, ui.note('Bấm vào một dòng chữ (khung nét đứt) để sửa. Chữ cũ được xoá hẳn khỏi tệp (PDFium) rồi ghi chữ mới vào đúng vị trí, nền giữ nguyên. “Phủ màu nền” chỉ cần bật với tệp đặc biệt khi chữ cũ vẫn còn hiện. Tệp scan (ảnh) không có lớp chữ để sửa; dùng “Thêm chữ mới”.'));
+    ctx.opts.append(tb, ui.note('Chọn khung nét đứt để sửa trực tiếp: văn bản cũ được xoá khỏi cấu trúc tệp (PDFium) và thay bằng nội dung mới trên nền gốc. Đối với bản scan không có lớp văn bản, sử dụng chế độ “Thêm chữ mới”.'));
   },
   count(ctx) {
     const st = ctx.state;
@@ -443,52 +443,92 @@ TOOLS.push({
 /* ---------- Quản lý trang ---------- */
 TOOLS.push({
   id: 'pages', group: 'basic', icon: 'pages', name: 'Quản lý trang',
-  desc: 'Xoá, sắp xếp lại và trích xuất trang trong tài liệu',
+  desc: 'Sắp xếp, xoay, nhân bản hoặc trích xuất trang',
   accept: 'pdf', runLabel: 'Xuất tài liệu',
   init(ctx) {
     const st = ctx.state;
+    st.lastIdx = null;
     ctx.opts.append(
-      h('div', { class: 'toolbar' },
+      h('div', { class: 'toolbar sticky' },
         h('button', { class: 'btn ghost', onclick: () => { st.items.push({ src: -1, rot: 0, sel: false }); this.paint(ctx); } }, icon('plus'), 'Chèn trang trắng'),
         h('button', { class: 'btn ghost', onclick: () => {
           if (!st.items.some((i) => i.sel)) return toast('Chưa chọn trang nào.', 'warn');
-          st.items = st.items.filter((i) => !i.sel); this.paint(ctx);
+          st.items = st.items.filter((i) => !i.sel); st.lastIdx = null; this.paint(ctx);
         } }, icon('trash'), 'Xoá trang đã chọn'),
         h('button', { class: 'btn ghost', onclick: () => { const all = !st.items.every((i) => i.sel); st.items.forEach((i) => (i.sel = all)); this.paint(ctx); } }, 'Chọn/bỏ chọn tất cả'),
-        h('button', { class: 'btn ghost', onclick: () => { st.items = st.orig.map((i) => ({ ...i })); this.paint(ctx); } }, 'Khôi phục')),
+        h('button', { class: 'btn ghost', onclick: () => { st.items = st.orig.map((i) => ({ ...i })); st.lastIdx = null; this.paint(ctx); } }, 'Khôi phục'),
+        h('span', { class: 'info', id: 'pg-sel-info' }, '')),
       ui.check('onlySel', 'Chỉ xuất các trang đã chọn (trích xuất trang)', false),
-      ui.note('Kéo thả trang để sắp xếp lại. Di chuột lên trang để xoay, nhân bản hoặc xoá.'),
+      ui.note('Bấm vào trang để chọn, giữ Shift + bấm để chọn nhanh cả dải trang. Kéo thả để đổi vị trí; di chuột lên trang để xoay, nhân bản hoặc xoá.'),
     );
+  },
+  updateCount(ctx) {
+    const st = ctx.state;
+    const el = $('#pg-sel-info', ctx.opts);
+    if (!el || !st.items) return;
+    const n = st.items.filter((i) => i.sel).length;
+    el.textContent = n ? `Đang chọn ${n}/${st.items.length} trang` : '';
   },
   async onFiles(ctx) {
     const st = ctx.state;
+    const token = (st.token = {});
+    ctx.onCleanup(() => { st.token = null; });
     const doc = await getPdfjs(ctx.files[0]);
+    if (st.token !== token) return;
     st.thumbs = [];
+    st.lastIdx = null;
     st.items = [...Array(doc.numPages).keys()].map((i) => ({ src: i, rot: 0, sel: false }));
     st.orig = st.items.map((i) => ({ ...i }));
     ctx.work.className = 'thumbs';
     this.paint(ctx);
-    for (let i = 1; i <= doc.numPages; i++) {
-      const c = await renderPage(doc, i, { maxWidth: 150 * DPR });
-      st.thumbs[i - 1] = c.toDataURL('image/jpeg', 0.8);
-      $$(`img[data-src="${i - 1}"]`, ctx.work).forEach((im) => (im.src = st.thumbs[i - 1]));
-    }
+    await pMap([...Array(doc.numPages).keys()], async (k) => {
+      if (st.token !== token) return;
+      const c = await renderPage(doc, k + 1, { maxWidth: 150 * DPR });
+      const url = c.toDataURL('image/jpeg', 0.8);
+      c.width = c.height = 0;
+      if (st.token !== token) return;
+      st.thumbs[k] = url;
+      $$(`img[data-src="${k}"]`, ctx.work).forEach((im) => (im.src = url));
+    }, Math.min(4, CORES));
   },
   paint(ctx) {
     const st = ctx.state;
     ctx.work.innerHTML = '';
     let drag = null;
+    const cells = [];
+    const syncRange = (idx, nextVal, shiftKey) => {
+      if (shiftKey && st.lastIdx != null && st.lastIdx < st.items.length) {
+        const [a, b] = [Math.min(st.lastIdx, idx), Math.max(st.lastIdx, idx)];
+        for (let k = a; k <= b; k++) {
+          st.items[k].sel = nextVal;
+          cells[k]?.classList.toggle('sel', nextVal);
+          const chk = cells[k] && $('.th-check', cells[k]);
+          if (chk) chk.checked = nextVal;
+        }
+      } else {
+        st.items[idx].sel = nextVal;
+        cells[idx]?.classList.toggle('sel', nextVal);
+        const chk = cells[idx] && $('.th-check', cells[idx]);
+        if (chk) chk.checked = nextVal;
+      }
+      st.lastIdx = idx;
+      this.updateCount(ctx);
+    };
     st.items.forEach((it, idx) => {
       const img = it.src >= 0 ? h('img', { 'data-src': it.src, src: st.thumbs[it.src] || '', draggable: false, style: { transform: `rotate(${it.rot}deg)` + (it.rot % 180 ? ' scale(0.72)' : '') } })
         : h('div', { class: 'blank-page' }, 'Trang trắng');
-      const cell = h('div', { class: 'th draggable' + (it.sel ? ' sel' : ''), draggable: true },
+      const cell = h('div', { class: 'th draggable clickable' + (it.sel ? ' sel' : ''), draggable: true },
         h('div', { class: 'th-img' }, img),
         h('div', { class: 'th-cap' }, `${idx + 1}`, it.src >= 0 ? h('span', { class: 'muted' }, ` · gốc tr.${it.src + 1}`) : ''),
-        h('input', { type: 'checkbox', class: 'th-check', checked: it.sel, onchange: (e) => { it.sel = e.target.checked; cell.classList.toggle('sel', it.sel); } }),
+        h('input', { type: 'checkbox', class: 'th-check', checked: it.sel, 'aria-label': `Chọn trang ${idx + 1}`, onclick: (e) => { e.stopPropagation(); syncRange(idx, e.target.checked, e.shiftKey); } }),
         h('div', { class: 'th-tools' },
-          iconBtn('rotr', 'Xoay phải', () => { it.rot = (it.rot + 90) % 360; img.style.transform = `rotate(${it.rot}deg)` + (it.rot % 180 ? ' scale(0.72)' : ''); }),
-          iconBtn('copy', 'Nhân bản', () => { st.items.splice(idx + 1, 0, { ...it, sel: false }); this.paint(ctx); }),
-          iconBtn('trash', 'Xoá trang', () => { st.items.splice(idx, 1); this.paint(ctx); }, 'danger')));
+          iconBtn('rotr', 'Xoay phải', (e) => { e.stopPropagation(); it.rot = (it.rot + 90) % 360; img.style.transform = `rotate(${it.rot}deg)` + (it.rot % 180 ? ' scale(0.72)' : ''); }),
+          iconBtn('copy', 'Nhân bản', (e) => { e.stopPropagation(); st.items.splice(idx + 1, 0, { ...it, sel: false }); this.paint(ctx); }),
+          iconBtn('trash', 'Xoá trang', (e) => { e.stopPropagation(); st.items.splice(idx, 1); this.paint(ctx); }, 'danger')));
+      cell.addEventListener('click', (e) => {
+        if (e.target.closest('.th-tools') || e.target.classList.contains('th-check')) return;
+        syncRange(idx, !it.sel, e.shiftKey);
+      });
       cell.addEventListener('dragstart', (e) => { drag = idx; e.dataTransfer.effectAllowed = 'move'; cell.classList.add('dragging'); });
       cell.addEventListener('dragend', () => cell.classList.remove('dragging'));
       cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('drop-target'); });
@@ -501,8 +541,10 @@ TOOLS.push({
         drag = null;
         this.paint(ctx);
       });
+      cells.push(cell);
       ctx.work.append(cell);
     });
+    this.updateCount(ctx);
   },
   async run(ctx) {
     const st = ctx.state;

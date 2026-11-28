@@ -4,7 +4,7 @@ const SIG_KEY = 'pdfkit_signatures';
 
 TOOLS.push({
   id: 'sign', group: 'secure', icon: 'sign', name: 'Ký tài liệu',
-  desc: 'Chèn chữ ký hình ảnh hoặc chữ ký tay vào vị trí chỉ định trên trang',
+  desc: 'Chèn chữ ký tay, chữ ký ảnh hoặc dấu vào trang',
   accept: 'pdf', runLabel: 'Ký và lưu tệp', wide: true,
   init(ctx) {
     const st = ctx.state;
@@ -17,7 +17,7 @@ TOOLS.push({
           h('strong', null, 'Chữ ký của bạn'),
           h('button', { class: 'btn primary sm', onclick: () => this.openPad(ctx) }, icon('plus'), 'Tạo chữ ký'),
           h('button', { class: 'btn ghost sm', onclick: () => this.addDate(ctx) }, icon('calendar'), 'Chèn ngày ký'),
-          h('span', { class: 'muted', id: 'sg-hint' }, 'Chọn một chữ ký rồi bấm vào trang để đặt. Kéo để di chuyển, kéo góc để đổi cỡ.')),
+          h('span', { class: 'muted', id: 'sg-hint' }, 'Chọn chữ ký rồi bấm vào vị trí cần đặt trên trang. Kéo để di chuyển, kéo góc để thay đổi kích thước.')),
         list));
     store.get(SIG_KEY, []).then((s) => { st.sigs = s; this.paintSigs(ctx); });
   },

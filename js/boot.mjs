@@ -2,7 +2,7 @@
 import * as pdfjsLib from '../lib/pdfjs/pdf.min.mjs';
 window.pdfjsLib = pdfjsLib;
 const files = ['js/core.js', 'js/engines.js', 'js/tools-basic.js', 'js/tools-office.js', 'js/tools-auto.js', 'js/tools-protect.js', 'js/tools-edit.js',
-  'js/tools-redact.js', 'js/tools-sign.js', 'js/tools-convert.js', 'js/tools-ocr.js', 'js/tools-compare.js', 'js/app.js'];
+  'js/tools-redact.js', 'js/tools-sign.js', 'js/office-layout.js', 'js/tools-convert.js', 'js/tools-ocr.js', 'js/tools-compare.js', 'js/app.js'];
 await Promise.all(files.map((f) => new Promise((res, rej) => {
   const s = document.createElement('script');
   s.src = f;

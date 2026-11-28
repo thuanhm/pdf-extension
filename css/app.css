@@ -84,9 +84,10 @@ main:focus { outline: none; }
 .brandbar { height: 5px; background: linear-gradient(90deg, #6fb6e6 0%, var(--blue) 45%, #3b3f8f 65%, var(--red) 100%); }
 
 /* trang chủ */
-.hero { display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--sp-5); align-items: end; margin-bottom: var(--sp-5); padding-bottom: var(--sp-5); border-bottom: 1px solid var(--line); }
+.hero { margin-bottom: var(--sp-5); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--line); }
 .pill { display: inline-block; background: var(--blue-l); color: var(--blue); font-weight: 600; border-radius: 99px; padding: 3px 11px; font-size: 12px; letter-spacing: .3px; }
-.hero h1 { font-size: clamp(24px, 3.2vw, 31px); line-height: 1.22; margin: var(--sp-2) 0 6px; letter-spacing: -.4px; max-width: 22ch; }
+.hero h1 { font-size: clamp(22px, 2.8vw, 30px); line-height: 1.25; margin: var(--sp-2) 0 6px; letter-spacing: -.4px; color: var(--red); max-width: none; white-space: nowrap; }
+@media (max-width: 640px) { .hero h1 { white-space: normal; } }
 .lead { color: var(--muted); margin: 0; font-size: 15px; }
 .safe { display: flex; gap: 12px; background: #fff; border-left: 4px solid var(--red); border-radius: 0 var(--r) var(--r) 0; padding: 14px 16px; box-shadow: var(--shadow); }
 .safe .ico { color: var(--red); width: 26px; height: 26px; }

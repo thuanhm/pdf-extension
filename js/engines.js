@@ -248,6 +248,29 @@ function ocrScheduler(onStatus) {
   }
   return _ocr;
 }
+/** OCR trực tiếp một canvas đã dựng sẵn (hỗ trợ ảnh đã xoay/làm thẳng/xoá đường kẻ) */
+async function ocrCanvas(canvas, { dpi = 240, onStatus } = {}) {
+  _ocrActive++;
+  try {
+    const sched = await ocrScheduler(onStatus);
+    const { data } = await sched.addJob('recognize', canvas, {}, { blocks: true, text: true });
+    const k = 72 / dpi;
+    const lines = [];
+    for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
+      const words = (l.words || []).filter((w) => w.text && w.text.trim()).map((w) => ({
+        text: w.text, conf: w.confidence, x: w.bbox.x0 * k, y: w.bbox.y0 * k, w: (w.bbox.x1 - w.bbox.x0) * k, h: (w.bbox.y1 - w.bbox.y0) * k,
+      }));
+      if (!words.length) continue;
+      lines.push({ text: words.map((w) => w.text).join(' '), conf: l.confidence, x: l.bbox.x0 * k, y: l.bbox.y0 * k,
+        w: (l.bbox.x1 - l.bbox.x0) * k, h: (l.bbox.y1 - l.bbox.y0) * k, words });
+    }
+    return { lines, conf: data.confidence, text: data.text || '' };
+  } finally {
+    _ocrActive--;
+    _touchOcrIdle();
+  }
+}
+
 /**
  * OCR một trang PDF. Trả về các dòng theo toạ độ "nhìn thấy" (pt, gốc trên-trái):
  * [{ text, conf, x, y, w, h, words: [{ text, conf, x, y, w, h }] }]

@@ -123,6 +123,7 @@ function parseNum(s) {
 TOOLS.push({
   id: 'pdf2office', group: 'convert', icon: 'tooffice', name: 'Xuất sang Word / Excel',
   desc: 'Trích xuất văn bản, bảng biểu sang .docx, .xlsx',
+  keywords: 'word excel docx xlsx bang bieu cong thuc toan',
   accept: 'pdf', runLabel: 'Xuất tệp',
   init(ctx) {
     const upd = () => {
@@ -133,14 +134,20 @@ TOOLS.push({
     ctx.opts.append(
       ui.field('Chuyển sang', ui.radios('target', [['docx', 'Word (.docx)'], ['xlsx', 'Excel (.xlsx)']], 'docx', upd)),
       h('div', { id: 'po-word' },
-        ui.field('Chế độ', ui.radios('wmode', [['text', 'Văn bản chỉnh sửa được'], ['image', 'Giữ nguyên bố cục (ảnh trang)']], 'text'),
-          'Chế độ “Văn bản” lấy lớp chữ để sửa trong Word. Chế độ “Ảnh trang” giữ y nguyên hình thức – phù hợp bản scan.')),
+        ui.field('Chế độ dựng trang Word', ui.radios('wmode', [
+          ['layout', 'Giữ bảng biểu, định dạng & công thức (khuyên dùng)'],
+          ['text', 'Văn bản thuần dễ biên tập'],
+          ['image', 'Ảnh nguyên trang (cố định 100% bố cục)'],
+        ], 'layout'),
+          'Chế độ khuyên dùng tự dựng lại khung bảng Word (gộp ô, màu nền), giữ màu chữ, mũ/chỉ số và cắt ảnh nét cho công thức phức tạp.')),
       h('div', { id: 'po-xlsx', hidden: true },
         ui.field('Cách xếp trang', ui.radios('xmode', [['sheet', 'Mỗi trang một sheet'], ['one', 'Tất cả vào một sheet']], 'one')),
-        ui.check('nums', 'Tự nhận dạng số (1.234.567,89 → số)', true)),
+        ui.check('nums', 'Tự nhận dạng số (1.234.567,89 → số tính toán được)', true)),
       ui.field('Trang cần chuyển', ui.text('pages', '', 'Bỏ trống = tất cả')),
-      ui.check('useOcr', 'Nhận dạng chữ (OCR) cho trang scan không có lớp chữ', true),
-      ui.note('Hỗ trợ trích xuất trực tiếp từ lớp văn bản hoặc kết hợp OCR tiếng Việt đối với bản scan. Khuyến nghị kiểm tra lại số liệu sau khi chuyển đổi.'),
+      h('div', { class: 'row' },
+        ui.check('useOcr', 'Nhận dạng chữ tiếng Việt (OCR bản Best) cho trang scan', true),
+        ui.check('autoOrient', 'Tự xoay trang scan bị ngang & làm thẳng trước khi chuyển', true)),
+      ui.note('Tự động dựng khung bảng thật (kể cả bảng scan & bảng lồng nhau), xoá nét kẻ trước OCR, giữ màu chữ và cắt ảnh nét cho công thức toán phức tạp.'),
     );
   },
   async run(ctx) {
@@ -152,8 +159,55 @@ TOOLS.push({
   async toDocx(ctx, f, doc, sel) {
     if (typeof docx === 'undefined') await loadScript('lib/docx.umd.js');
     const D = docx;
-    const imgMode = ctx.val('wmode') === 'image', useOcr = ctx.val('useOcr');
+    const wmode = ctx.val('wmode'), useOcr = ctx.val('useOcr');
     let done = 0;
+
+    if (wmode === 'layout') {
+      const autoOrient = ctx.val('autoOrient');
+      const analyzed = await pMap(sel, async (pi) => {
+        const res = await analyzeOfficePage(doc, pi + 1, {
+          useOcr,
+          keepRichMedia: true,
+          autoOrient,
+          onStatus: (m) => ctx.progress(done, sel.length, m),
+        });
+        ctx.progress(++done, sel.length, `Đã phân tích bố cục ${done}/${sel.length} trang`);
+        return { pi, res };
+      }, 3);
+
+      const hasAny = analyzed.some((a) => a.res.hasContent);
+      if (!hasAny) throw new Error('Không trích xuất được nội dung nào. Nếu là bản scan, hãy bật tuỳ chọn OCR.');
+
+      const sections = [];
+      let preview = '', nTables = 0, nMath = 0;
+      for (const { pi, res } of analyzed) {
+        for (const b of res.blocks) {
+          if (b.type === 'table') nTables++;
+          else if (b.type === 'math') nMath++;
+          else if (b.type === 'line') nMath += b.line.items.filter((x) => x.kind === 'math').length;
+        }
+        const built = buildDocxSection(D, res, pi);
+        sections.push(built.section);
+        if (preview.length < 1800 && built.previewText) preview += built.previewText + '\n';
+      }
+      const blob = await D.Packer.toBlob(new D.Document({
+        creator: '444PDF - Bo cong cu PDF',
+        styles: { default: { document: { run: { font: 'Times New Roman' } } } },
+        sections,
+      }));
+      const extras = [
+        nTables ? `${nTables} bảng biểu` : '',
+        nMath ? `${nMath} công thức toán` : '',
+      ].filter(Boolean).join(', ');
+      return [{
+        name: `${baseName(f.name)}.docx`,
+        blob,
+        previewText: preview.trim() || '(Tài liệu hình ảnh / công thức)',
+        note: `Đã chuyển ${sel.length} trang sang Word` + (extras ? ` (giữ nguyên ${extras}).` : '.'),
+      }];
+    }
+
+    const imgMode = wmode === 'image';
     const pageData = await pMap(sel, async (pi) => {
       const pg = await doc.getPage(pi + 1);
       const vp = pg.getViewport({ scale: 1 });
@@ -204,58 +258,90 @@ TOOLS.push({
       if (!paras.length) paras.push(new D.Paragraph({ children: [new D.TextRun({ text: `[Trang ${pi + 1} không có lớp chữ – có thể là bản scan]`, italics: true, color: '888888' })] }));
       sections.push({ properties: pageProps, children: paras });
     }
-    if (!imgMode && chars === 0) throw new Error('Không lấy được chữ nào. Nếu là bản scan, hãy bật OCR hoặc chọn chế độ “Giữ nguyên bố cục (ảnh trang)”.');
-    const blob = await D.Packer.toBlob(new D.Document({ creator: 'Bo cong cu PDF', styles: { default: { document: { run: { font: 'Times New Roman' } } } }, sections }));
+    if (!imgMode && chars === 0) throw new Error('Không lấy được chữ nào. Nếu là bản scan, hãy bật OCR hoặc chọn chế độ “Ảnh nguyên trang”.');
+    const blob = await D.Packer.toBlob(new D.Document({ creator: '444PDF - Bo cong cu PDF', styles: { default: { document: { run: { font: 'Times New Roman' } } } }, sections }));
     return [{ name: `${baseName(f.name)}.docx`, blob, previewText: preview || '(Tài liệu dạng ảnh trang)',
       note: `Đã chuyển ${sel.length} trang sang Word.` }];
   },
   async toXlsx(ctx, f, doc, sel) {
     if (typeof XLSX === 'undefined') await loadScript('lib/xlsx.full.min.js');
     const wb = XLSX.utils.book_new();
-    const one = ctx.val('xmode') === 'one', nums = ctx.val('nums'), useOcr = ctx.val('useOcr');
+    const one = ctx.val('xmode') === 'one', nums = ctx.val('nums'), useOcr = ctx.val('useOcr'), autoOrient = ctx.val('autoOrient');
     let done = 0;
-    const extracted = await pMap(sel, async (pi) => {
-      const r = await extractLinesAuto(doc, pi + 1, useOcr, (m) => ctx.progress(done, sel.length, m));
-      ctx.progress(++done, sel.length, `Đã xử lý ${done}/${sel.length} trang`);
-      return r.lines;
-    }, 3);
-    let all = [], allPct = [], firstRows = null, cellCount = 0;
-    for (let k = 0; k < sel.length; k++) {
-      const lines = extracted[k];
-      const rowsCells = lines.map(lineCells);
-      // gom vị trí cột
-      const xs = rowsCells.flat().map((c) => c.x).sort((a, b) => a - b);
-      const cols = [];
-      for (const x of xs) { const last = cols[cols.length - 1]; if (last && x - last.max < 12) { last.max = x; last.sum += x; last.n++; } else cols.push({ min: x, max: x, sum: x, n: 1 }); }
-      const colOf = (x) => { let best = 0, bd = Infinity; cols.forEach((c, i) => { const dd = Math.abs(c.sum / c.n - x); if (dd < bd) { bd = dd; best = i; } }); return best; };
-      const pctMarks = [];
-      const rows = rowsCells.map((cells, ri) => {
-        const r = [];
-        cells.forEach((c) => {
-          let i = colOf(c.x);
-          while (r[i] != null) i++;
-          const v = nums ? parseNum(c.text) : null;
-          r[i] = v != null ? v : c.text;
-          if (v != null && c.text.trim().endsWith('%')) pctMarks.push([ri, i]);
-          cellCount++;
-        });
-        for (let i = 0; i < r.length; i++) if (r[i] == null) r[i] = '';
-        return r;
+    const analyzed = await pMap(sel, async (pi) => {
+      const res = await analyzeOfficePage(doc, pi + 1, {
+        useOcr,
+        keepRichMedia: false,
+        autoOrient,
+        onStatus: (m) => ctx.progress(done, sel.length, m),
       });
-      if (!firstRows) firstRows = rows;
-      if (one) { if (k && rows.length) all.push([]); const off = all.length; allPct.push(...pctMarks.map(([a, b]) => [a + off, b])); all = all.concat(rows); }
-      else {
-        const ws = XLSX.utils.aoa_to_sheet(rows.length ? rows : [['(Trang không có lớp chữ)']]);
+      ctx.progress(++done, sel.length, `Đã phân tích bảng biểu ${done}/${sel.length} trang`);
+      return res;
+    }, 3);
+
+    let all = [], allPct = [], allMerges = [], firstRows = null, cellCount = 0;
+    for (let k = 0; k < sel.length; k++) {
+      const res = analyzed[k];
+      const hasStructuredTable = res.blocks.some((b) => b.type === 'table');
+      let rows, merges = [], pctMarks = [];
+
+      if (hasStructuredTable) {
+        const built = buildXlsxPageRows(res, parseNum, nums);
+        rows = built.rows; merges = built.merges; pctMarks = built.pctMarks;
+        cellCount += built.cellCount;
+      } else {
+        // Fallback gom cột theo X khi trang không có khung bảng rõ ràng
+        const lines = res.blocks.filter((b) => b.type === 'line').map((b) => b.line);
+        const rowsCells = lines.map(lineCells);
+        const xs = rowsCells.flat().map((c) => c.x).sort((a, b) => a - b);
+        const cols = [];
+        for (const x of xs) { const last = cols[cols.length - 1]; if (last && x - last.max < 12) { last.max = x; last.sum += x; last.n++; } else cols.push({ min: x, max: x, sum: x, n: 1 }); }
+        const colOf = (x) => { let best = 0, bd = Infinity; cols.forEach((c, i) => { const dd = Math.abs(c.sum / c.n - x); if (dd < bd) { bd = dd; best = i; } }); return best; };
+        rows = rowsCells.map((cells, ri) => {
+          const r = [];
+          cells.forEach((c) => {
+            let i = colOf(c.x);
+            while (r[i] != null) i++;
+            const v = nums ? parseNum(c.text) : null;
+            r[i] = v != null ? v : c.text;
+            if (v != null && c.text.trim().endsWith('%')) pctMarks.push([ri, i]);
+            cellCount++;
+          });
+          for (let i = 0; i < r.length; i++) if (r[i] == null) r[i] = '';
+          return r;
+        });
+      }
+
+      if (!firstRows && rows.length) firstRows = rows;
+      if (one) {
+        if (k && rows.length && all.length) all.push([]);
+        const off = all.length;
+        allPct.push(...pctMarks.map(([r, c]) => [r + off, c]));
+        allMerges.push(...merges.map((m) => ({ s: { r: m.s.r + off, c: m.s.c }, e: { r: m.e.r + off, c: m.e.c } })));
+        all = all.concat(rows);
+      } else {
+        const ws = XLSX.utils.aoa_to_sheet(rows.length ? rows : [['(Trang không có dữ liệu)']]);
+        if (merges.length) ws['!merges'] = merges;
         this.pctFmt(ws, pctMarks);
         this.autoWidth(ws, rows);
         XLSX.utils.book_append_sheet(wb, ws, `Trang ${sel[k] + 1}`);
       }
     }
     if (!cellCount) throw new Error('Không trích được ô dữ liệu nào. Nếu là bản scan, hãy bật OCR.');
-    if (one) { const ws = XLSX.utils.aoa_to_sheet(all); this.autoWidth(ws, all); this.pctFmt(ws, allPct); XLSX.utils.book_append_sheet(wb, ws, 'Du lieu'); }
+    if (one) {
+      const ws = XLSX.utils.aoa_to_sheet(all);
+      if (allMerges.length) ws['!merges'] = allMerges;
+      this.autoWidth(ws, all);
+      this.pctFmt(ws, allPct);
+      XLSX.utils.book_append_sheet(wb, ws, 'Du lieu');
+    }
     const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    return [{ name: `${baseName(f.name)}.xlsx`, blob: new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-      previewRows: (one ? all : firstRows).slice(0, 40), note: `Đã trích ${cellCount} ô dữ liệu từ ${sel.length} trang.` }];
+    return [{
+      name: `${baseName(f.name)}.xlsx`,
+      blob: new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+      previewRows: (one ? all : (firstRows || [])).slice(0, 40),
+      note: `Đã trích ${cellCount} ô dữ liệu` + (allMerges.length ? ` (giữ ${allMerges.length} vùng gộp ô)` : '') + ` từ ${sel.length} trang.`,
+    }];
   },
   pctFmt(ws, marks) {
     for (const [r, c] of marks) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell) cell.z = '0.0%'; }

@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Bộ công cụ PDF",
+  "short_name": "PDF Tools",
+  "version": "2.2.0",
+  "description": "19 chức năng xử lý PDF chạy hoàn toàn trên trình duyệt: gộp, tách, nén giữ chữ, mật khẩu, che thông tin vĩnh viễn, OCR tiếng Việt, tự chỉnh bản scan, ký, chuyển Word/Excel… Không tải tệp lên máy chủ.",
+  "action": {
+    "default_title": "Mở Bộ công cụ PDF",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "offline_enabled": true,
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "background": {
+    "service_worker": "js/background.js"
+  }
+}

@@ -1,0 +1,13 @@
+BỘ CÔNG CỤ PDF 2.2 – CÀI ĐẶT NHANH
+1. Giải nén thư mục này vào nơi cố định (VD: D:\CongCu\bo-cong-cu-pdf). Không xoá/di chuyển sau khi cài.
+   Nếu đã cài bản trước: chép đè lên thư mục cũ rồi bấm nút tải lại (↻) trên thẻ tiện ích ở chrome://extensions.
+2. Chrome: mở chrome://extensions  (Edge: edge://extensions)
+3. Bật "Developer mode" (Chế độ dành cho nhà phát triển).
+4. Bấm "Load unpacked" (Tải tiện ích đã giải nén) → chọn thư mục có tệp manifest.json.
+5. Ghim biểu tượng Bộ công cụ PDF. Bấm biểu tượng để mở công cụ trong tab.
+Toàn bộ xử lý chạy trong trình duyệt, không tải tệp lên máy chủ, không cần Internet.
+
+Thư viện dùng kèm (giấy phép mã nguồn mở, cho phép dùng nội bộ/thương mại):
+pdf.js 6.5 (Apache-2.0), @cantoo/pdf-lib 2.11 & @cantoo/fontkit (MIT), pdfstudio/qpdf 11 (Apache-2.0),
+@embedpdf/pdfium (MIT, PDFium Apache-2.0), jSquash/MozJPEG (Apache-2.0), Tesseract.js 7 + dữ liệu
+tiếng Việt (Apache-2.0), docx (MIT), SheetJS CE (Apache-2.0), JSZip (MIT), phông DejaVu Sans (tự do).

@@ -1,6 +1,6 @@
 # PDF Toolkit (Bộ công cụ PDF) — v2.2
 
-A Chrome and Edge extension (Manifest V3) that packages nineteen PDF utilities into a single
+A Chrome and Edge extension (Manifest V3) that packages eighteen PDF utilities into a single
 offline workspace. Every operation — parsing, rendering, recompression, OCR, encryption — runs
 locally in the browser through WebAssembly and Web Workers. No file is ever uploaded to a server.
 The extension requests only the `storage` permission, works without an internet connection, and
@@ -8,16 +8,36 @@ sends no telemetry.
 
 ## Capabilities
 
-- **Basic operations** — merge, split, rotate, rename, edit metadata, remove blank pages, and
-  compress files while keeping text selectable instead of flattening pages to images.
-- **Editing** — visual page manager, in-place text correction, annotations, watermarks.
-- **Scan handling** — automatic deskew/dewarp of photographed or crooked documents, background
-  cleanup, and Vietnamese OCR to make scans searchable.
-- **Security** — password protection and removal, plus permanent redaction (content is stripped
-  from the file, not hidden behind a black rectangle) with pattern detection that pre-flags bank
-  and card numbers, national ID numbers, phone numbers, emails, and monetary amounts for review.
-- **Signing** — place a signature image or drawn mark anywhere on a page.
-- **Conversion** — PDF to images, PDF to editable Word/Excel, and images back into PDF.
+The tools are organised into four groups, each following the same five-step flow: choose files,
+configure, process, review, download.
+
+**Tác vụ cơ bản — core document tasks (5)**
+Merge documents, split documents, manage pages (delete, reorder, extract), rotate pages, and
+reduce file size by recompressing embedded images while leaving the text layer searchable.
+
+**Chuyển đổi định dạng — format conversion (4)**
+Export to image (PNG/JPG at a chosen resolution), export to Word/Excel (.docx/.xlsx), build a PDF
+from loose or photographed images, and Vietnamese OCR that adds a searchable text layer to scans.
+
+**Chỉnh sửa nội dung — content editing (6)**
+Edit existing text in place, annotate and highlight, apply text or image watermarks, normalise
+scans (auto-rotate, deskew, drop empty pages), remove blank pages, and batch-rename files.
+
+**Bảo mật & chữ ký — security and signing (3)**
+Set, change, or remove passwords and print/copy permissions; permanently redact sensitive data —
+content is stripped from the file, not hidden behind a black rectangle — with pattern detection
+that pre-flags bank and card numbers, national ID numbers, phone numbers, emails, and monetary
+amounts for review; and place a drawn or uploaded signature on a page.
+
+## Interface
+
+The UI is a dense, utility-first layout built on a three-layer token system (brand primitives →
+semantic tokens → spacing/radius/shadow scales) defined in `css/app.css`. A grouped tool menu with
+a keyword filter is available from the header on every screen, tool pages carry a breadcrumb, and
+all text colours meet WCAG AA contrast (4.5:1). Keyboard focus is visible throughout, the tool menu
+is operable with arrow keys and Escape, and `prefers-reduced-motion` is respected. Because the
+extension must run with no network access, the interface uses a system font stack rather than a
+web font.
 
 ## Architecture
 

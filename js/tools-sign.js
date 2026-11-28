@@ -3,8 +3,8 @@
 const SIG_KEY = 'pdfkit_signatures';
 
 TOOLS.push({
-  id: 'sign', group: 'sign', icon: 'sign', name: 'Ký PDF',
-  desc: 'Thêm chữ ký vào tài liệu PDF',
+  id: 'sign', group: 'secure', icon: 'sign', name: 'Ký tài liệu',
+  desc: 'Chèn chữ ký hình ảnh hoặc chữ ký tay vào vị trí chỉ định trên trang',
   accept: 'pdf', runLabel: 'Ký và lưu tệp', wide: true,
   init(ctx) {
     const st = ctx.state;

@@ -3,9 +3,9 @@
 
 /* ---------- PDF sang ảnh ---------- */
 TOOLS.push({
-  id: 'pdf2img', group: 'convert', icon: 'toimg', name: 'PDF sang ảnh',
-  desc: 'Chuyển các trang PDF thành ảnh PNG hoặc JPG',
-  accept: 'pdf', runLabel: 'Chuyển sang ảnh',
+  id: 'pdf2img', group: 'convert', icon: 'toimg', name: 'Xuất sang ảnh',
+  desc: 'Kết xuất từng trang thành tệp PNG hoặc JPG ở độ phân giải chỉ định',
+  accept: 'pdf', runLabel: 'Xuất ảnh',
   init(ctx) {
     ctx.opts.append(
       ui.row(ui.field('Định dạng', ui.radios('fmt', [['png', 'PNG'], ['jpg', 'JPG']], 'jpg')),
@@ -120,9 +120,9 @@ function parseNum(s) {
 
 /* ---------- PDF sang Word/Excel ---------- */
 TOOLS.push({
-  id: 'pdf2office', group: 'convert', icon: 'tooffice', name: 'PDF sang Word/Excel', isNew: true,
-  desc: 'Chuyển PDF thành tệp Word hoặc Excel',
-  accept: 'pdf', runLabel: 'Chuyển đổi',
+  id: 'pdf2office', group: 'convert', icon: 'tooffice', name: 'Xuất sang Word / Excel',
+  desc: 'Trích xuất văn bản và bảng biểu sang tệp .docx hoặc .xlsx',
+  accept: 'pdf', runLabel: 'Xuất tệp',
   init(ctx) {
     const upd = () => {
       const t = ctx.val('target');
@@ -284,9 +284,9 @@ async function detectPaper(file) {
 }
 
 TOOLS.push({
-  id: 'img2pdf', group: 'convert', icon: 'img2pdf', name: 'Ảnh sang PDF',
-  desc: 'Gộp ảnh (kể cả ảnh chụp tài liệu) thành PDF',
-  accept: 'image', multiple: true, runLabel: 'Tạo PDF',
+  id: 'img2pdf', group: 'convert', icon: 'img2pdf', name: 'Tạo PDF từ ảnh',
+  desc: 'Đóng gói ảnh rời hoặc ảnh chụp tài liệu thành một tệp PDF',
+  accept: 'image', multiple: true, runLabel: 'Tạo tài liệu',
   init(ctx) {
     const toggle = () => { ctx.work.hidden = !ctx.val('warp'); };
     ctx.opts.append(

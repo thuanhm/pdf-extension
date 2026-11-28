@@ -23,9 +23,9 @@ function addInvisibleText(page, font, lines) {
 }
 
 TOOLS.push({
-  id: 'ocr', group: 'convert', icon: 'ocr', name: 'Nhận dạng chữ (OCR)', isNew: true,
-  desc: 'Biến bản scan thành PDF tìm kiếm, sao chép được',
-  accept: 'pdf', runLabel: 'Nhận dạng chữ',
+  id: 'ocr', group: 'convert', icon: 'ocr', name: 'Nhận dạng ký tự (OCR)',
+  desc: 'Tạo lớp văn bản tiếng Việt cho bản scan để tìm kiếm và sao chép được',
+  accept: 'pdf', runLabel: 'Nhận dạng ký tự',
   init(ctx) {
     ctx.opts.append(
       ui.row(

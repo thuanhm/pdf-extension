@@ -9,9 +9,9 @@ const REDACT_PRESETS = {
 };
 
 TOOLS.push({
-  id: 'redact', group: 'edit', icon: 'redact', name: 'Che thông tin', isNew: true,
-  desc: 'Xoá vĩnh viễn số tài khoản, CCCD… khỏi PDF',
-  accept: 'pdf', runLabel: 'Che & xoá vĩnh viễn', wide: true,
+  id: 'redact', group: 'secure', icon: 'redact', name: 'Xoá thông tin mật',
+  desc: 'Loại bỏ vĩnh viễn số tài khoản, CCCD và số điện thoại khỏi nội dung tệp',
+  accept: 'pdf', runLabel: 'Xoá vĩnh viễn', wide: true,
   init(ctx) {
     const st = ctx.state;
     st.boxes = [];

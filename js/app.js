@@ -1,35 +1,109 @@
 'use strict';
 /* ===== Khung ứng dụng: trang chủ, điều hướng, quy trình 5 bước ===== */
-const VERSION = '2.1';
-const STEPS = ['Chọn tệp', 'Tuỳ chọn', 'Xử lý', 'Xem trước', 'Tải về'];
+const VERSION = '2.2';
+const APP_NAME = 'Bộ công cụ PDF';
+const STEPS = ['Chọn tệp', 'Thiết lập', 'Xử lý', 'Kiểm tra', 'Tải về'];
 const app = $('#app');
+const groupOf = (t) => GROUPS.find((g) => g.id === t.group) || { name: '' };
+
+/* ---------- Menu điều hướng: mở được từ mọi trang, có ô tìm công cụ ---------- */
+function renderNav() {
+  const host = $('#nav');
+  if (!host) return;
+  host.innerHTML = '';
+  const items = [];
+  const list = h('div', { class: 'menu-scroll' },
+    GROUPS.map((g) => {
+      const links = TOOLS.filter((t) => t.group === g.id).map((t) => {
+        const a = h('a', { class: 'menu-item', role: 'menuitem', href: '#' + t.id, 'data-find': t.name.toLowerCase() },
+          h('span', { class: 'menu-ico' }, icon(t.icon)),
+          h('span', null, h('span', { class: 'menu-item-name' }, t.name), h('span', { class: 'menu-item-desc' }, t.desc)));
+        items.push(a);
+        return a;
+      });
+      return h('div', { class: 'menu-group', role: 'group', 'aria-label': g.name },
+        h('p', { class: 'menu-group-title' }, g.name), links);
+    }));
+  const empty = h('p', { class: 'menu-empty', hidden: true }, 'Không có công cụ nào khớp từ khoá.');
+  const search = h('input', {
+    type: 'search', class: 'menu-search', placeholder: 'Tìm công cụ', 'aria-label': 'Tìm công cụ',
+    oninput: (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      items.forEach((a) => (a.hidden = !!q && !a.dataset.find.includes(q)));
+      $$('.menu-group', list).forEach((gr) => (gr.hidden = !$$('.menu-item:not([hidden])', gr).length));
+      empty.hidden = !!$$('.menu-item:not([hidden])', list).length;
+    },
+  });
+  const panel = h('div', { class: 'menu', id: 'toolmenu', role: 'menu', hidden: true },
+    h('div', { class: 'menu-head' }, search), list, empty);
+  const btn = h('button', {
+    class: 'navbtn', type: 'button', id: 'navbtn', 'aria-haspopup': 'true',
+    'aria-expanded': 'false', 'aria-controls': 'toolmenu',
+    onclick: () => (panel.hidden ? open() : close()),
+  }, icon('pages'), h('span', null, 'Công cụ'), icon('chevron', 'ico chev'));
+
+  function open() {
+    panel.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    search.focus();
+  }
+  function close(focusBtn) {
+    panel.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    if (focusBtn) btn.focus();
+  }
+  host.append(btn, panel);
+  host.addEventListener('keydown', (e) => {
+    if (panel.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const vis = items.filter((a) => !a.hidden);
+    if (!vis.length) return;
+    const cur = vis.indexOf(document.activeElement);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? vis.length - 1
+      : e.key === 'ArrowDown' ? (cur + 1) % vis.length : (cur <= 0 ? vis.length - 1 : cur - 1);
+    vis[next].focus();
+  });
+  document.addEventListener('click', (e) => { if (!panel.hidden && !host.contains(e.target)) close(); });
+  window.addEventListener('hashchange', () => close());
+  renderNav.mark = () => {
+    const id = location.hash.slice(1);
+    items.forEach((a) => (a.getAttribute('href') === '#' + id
+      ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  };
+}
 
 function renderHome() {
-  document.title = 'Bộ công cụ PDF';
+  document.title = APP_NAME;
   app.innerHTML = '';
   app.append(
     h('section', { class: 'home' },
       h('div', { class: 'hero' },
         h('div', null,
-          h('span', { class: 'pill' }, `Bộ công cụ PDF ${VERSION}`),
-          h('h1', null, '19 chức năng trong 4 nhóm'),
-          h('p', { class: 'lead' }, 'Mọi công cụ làm theo cùng một trình tự: kéo thả tệp → chọn tuỳ chọn → xử lý → xem trước → tải về.')),
+          h('span', { class: 'pill' }, `Phiên bản ${VERSION}`),
+          h('h1', null, 'Xử lý tài liệu PDF khép kín trên thiết bị'),
+          h('p', { class: 'lead' }, `${TOOLS.length} công cụ, cùng một trình tự: chọn tệp, thiết lập tuỳ chọn, xử lý, kiểm tra kết quả rồi tải về.`)),
         h('div', { class: 'safe' }, icon('shield'),
-          h('div', null, h('strong', null, 'An toàn dữ liệu'),
-            h('p', null, 'Tệp chỉ được đọc trong trình duyệt, không gửi lên máy chủ, nên dùng được cho chứng từ và hồ sơ khách hàng.')))),
-      ...GROUPS.map((g) => h('div', { class: 'group' },
-        h('h2', { class: 'group-title' }, g.name),
+          h('div', null, h('strong', null, 'Dữ liệu không rời khỏi thiết bị'),
+            h('p', null, 'Tệp được đọc và xử lý trong bộ nhớ trình duyệt, không gửi tới máy chủ nào. Dùng được cho chứng từ và hồ sơ khách hàng.')))),
+      ...GROUPS.map((g) => h('section', { class: 'group' },
+        h('div', { class: 'group-head' },
+          h('h2', { class: 'group-title' }, g.name),
+          g.desc ? h('p', { class: 'group-desc' }, g.desc) : null),
         h('div', { class: 'grid' }, TOOLS.filter((t) => t.group === g.id).map((t) =>
           h('a', { class: 'card tool-card', href: '#' + t.id, id: 'card-' + t.id },
             h('span', { class: 'tile' }, icon(t.icon)),
             h('span', { class: 'tc-body' },
-              h('span', { class: 'tc-title' }, t.name, t.isNew ? h('span', { class: 'badge' }, 'MỚI') : null),
+              h('span', { class: 'tc-title' }, t.name),
               h('span', { class: 'tc-desc' }, t.desc)),
             icon('chevron', 'ico chev'))))))));
 }
 
 function renderTool(tool) {
-  document.title = tool.name + ' – Bộ công cụ PDF';
+  document.title = `${tool.name} · ${APP_NAME}`;
   app.innerHTML = '';
   const ctx = {
     tool, files: [], state: {},
@@ -47,7 +121,7 @@ function renderTool(tool) {
   const drop = h('div', { class: 'drop', tabindex: 0, onclick: () => fileInput.click() },
     icon('upload', 'ico big'),
     h('strong', null, tool.multiple ? 'Kéo thả các tệp vào đây' : 'Kéo thả tệp vào đây'),
-    h('span', null, 'hoặc ', h('u', null, 'bấm để chọn tệp'), tool.accept === 'image' ? ' (JPG, PNG, WEBP…)' : ' (PDF)'),
+    h('span', null, 'hoặc ', h('u', null, 'bấm để chọn từ máy'), tool.accept === 'image' ? ' — JPG, PNG, WEBP' : ' — định dạng PDF'),
     fileInput);
   const fileList = h('div', { class: 'files' });
   ctx.opts = h('div', { class: 'opts-body' });
@@ -59,8 +133,8 @@ function renderTool(tool) {
       fileSel,
       h('div', { class: 'side-legend' })),
     h('div', { class: 'side-body' }));
-  const optCard = h('div', { class: 'card panel', hidden: true }, h('h3', null, h('b', { class: 'n' }, '2'), 'Tuỳ chọn'), ctx.opts, ctx.work);
-  const workCard = h('div', { class: 'card panel work-card', hidden: true }, h('h3', null, icon('pages'), ' Xem trước & điều chỉnh từng trang'));
+  const optCard = h('div', { class: 'card panel', hidden: true }, h('h3', null, h('b', { class: 'n' }, '2'), 'Thiết lập'), ctx.opts, ctx.work);
+  const workCard = h('div', { class: 'card panel work-card', hidden: true }, h('h3', null, icon('pages'), ' Kiểm tra và điều chỉnh từng trang'));
   const prog = h('div', { class: 'prog', hidden: true }, h('div', { class: 'bar' }, h('i')), h('span', { class: 'prog-label' }));
   const runBtn = h('button', { class: 'btn primary lg', disabled: true, onclick: () => run() }, tool.runLabel || 'Xử lý');
   const actions = h('div', { class: 'actions', hidden: true }, runBtn, prog);
@@ -69,9 +143,14 @@ function renderTool(tool) {
   const sec = h('section', { class: 'tool' + (tool.wide ? ' wide' : '') }, side,
     h('div', { class: 'tool-main' },
       h('div', { class: 'tool-head' },
-        h('a', { class: 'back', href: '#' }, icon('back'), 'Tất cả công cụ'),
+        h('nav', { class: 'crumbs', 'aria-label': 'Đường dẫn' },
+          h('a', { href: '#' }, icon('back', 'ico crumb-ico'), 'Trang chủ'),
+          h('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'),
+          h('span', null, groupOf(tool).name),
+          h('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'),
+          h('span', { 'aria-current': 'page' }, tool.name)),
         h('div', { class: 'th-title' }, h('span', { class: 'tile' }, icon(tool.icon)),
-          h('div', null, h('h1', null, tool.name, tool.isNew ? h('span', { class: 'badge' }, 'MỚI') : null), h('p', null, tool.desc)))),
+          h('div', null, h('h1', null, tool.name), h('p', null, tool.desc)))),
       stepper,
       h('div', { class: 'card panel' }, h('h3', null, h('b', { class: 'n' }, '1'), 'Chọn tệp'), drop, fileList),
       optCard, actions, result, workCard));
@@ -288,11 +367,11 @@ function renderTool(tool) {
   async function showResult(outs) {
     result.innerHTML = '';
     result.hidden = false;
-    const zipName = `${tool.id}_ket_qua.zip`;
+    const zipName = `${tool.id}-ket-qua.zip`;
     const preview = h('div', { class: 'preview' });
     const markDone = () => setStep(5);
     result.append(...[
-      h('h3', null, h('b', { class: 'n' }, '4'), 'Xem trước & tải về'),
+      h('h3', null, h('b', { class: 'n' }, '3'), 'Kiểm tra và tải về'),
       ...outs.filter((o) => o.note).slice(0, 1).map((o) => ui.note(o.note, 'ok')),
       h('div', { class: 'out-list' }, outs.slice(0, 200).map((o, i) => h('div', { class: 'out' + (i === 0 ? ' on' : '') },
         h('span', { class: 'f-ico' }, icon('file')),
@@ -302,9 +381,9 @@ function renderTool(tool) {
       outs.length > 200 ? h('p', { class: 'muted' }, `… và ${outs.length - 200} tệp khác (có trong tệp .zip).`) : null,
       h('div', { class: 'dl-bar' },
         outs.length > 1
-          ? h('button', { class: 'btn primary lg', onclick: async () => { download(await zipOutputs(outs), zipName); markDone(); } }, icon('download'), `Tải tất cả (${outs.length} tệp, .zip)`)
+          ? h('button', { class: 'btn primary lg', onclick: async () => { download(await zipOutputs(outs), zipName); markDone(); } }, icon('download'), `Tải tất cả ${outs.length} tệp (.zip)`)
           : h('button', { class: 'btn primary lg', onclick: () => { download(outs[0].blob, outs[0].name); markDone(); } }, icon('download'), 'Tải về'),
-        h('button', { class: 'btn ghost', onclick: () => { location.hash = ''; location.hash = '#' + tool.id; } }, 'Làm tệp khác')),
+        h('button', { class: 'btn ghost', onclick: () => { location.hash = ''; location.hash = '#' + tool.id; } }, 'Xử lý tệp khác')),
       preview].filter(Boolean));
     await previewOut(preview, outs[0]);
     result.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -347,6 +426,8 @@ function route() {
   const tool = TOOLS.find((t) => t.id === id);
   window.scrollTo(0, 0);
   tool ? renderTool(tool) : renderHome();
+  renderNav.mark && renderNav.mark();
 }
 window.addEventListener('hashchange', route);
+renderNav();
 route();

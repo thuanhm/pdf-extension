@@ -8,12 +8,20 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<a class="skip" href="#app">Chuyển tới nội dung chính</a>
 <header class="topbar">
-  <a class="brand" href="#"><img src="icons/icon48.png" alt=""><span>BỘ CÔNG CỤ PDF</span></a>
-  <span class="tagline">Xử lý PDF nhanh, miễn phí, ngay trên trình duyệt</span>
+  <a class="brand" href="#" aria-label="Bộ công cụ PDF — trang chủ">
+    <img src="icons/icon48.png" alt="">
+    <span class="brand-name">Bộ công cụ PDF</span>
+  </a>
+  <nav id="nav" class="nav" aria-label="Danh mục công cụ"></nav>
+  <p class="topbar-note">Xử lý cục bộ trên thiết bị</p>
 </header>
-<main id="app"></main>
-<footer class="foot"><span>Bộ công cụ PDF © 2026 · Chi nhánh Bắc Nghệ An</span><span>Không cần Internet · Không tải tệp lên máy chủ</span></footer>
+<main id="app" tabindex="-1"></main>
+<footer class="foot">
+  <span>Bộ công cụ PDF &middot; Phiên bản 2.2 &middot; Chi nhánh Bắc Nghệ An</span>
+  <span>Không gửi tệp tới máy chủ &middot; Không yêu cầu kết nối Internet</span>
+</footer>
 <div class="brandbar"></div>
 <script src="lib/pdf-lib.min.js"></script>
 <script src="lib/fontkit.umd.min.js"></script>

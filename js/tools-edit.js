@@ -3,9 +3,9 @@
 
 /* ---------- Đổi tên PDF ---------- */
 TOOLS.push({
-  id: 'rename', group: 'edit', icon: 'rename', name: 'Đổi tên PDF',
-  desc: 'Đổi tên tệp PDF (một hoặc nhiều tệp)',
-  accept: 'pdf', multiple: true, runLabel: 'Đổi tên',
+  id: 'rename', group: 'edit', icon: 'rename', name: 'Đổi tên tệp',
+  desc: 'Đặt lại tên cho một hoặc nhiều tệp theo mẫu đặt tên',
+  accept: 'pdf', multiple: true, runLabel: 'Đổi tên tệp',
   init(ctx) {
     const apply = () => {
       const pat = ctx.val('pattern') || '{ten}';
@@ -60,8 +60,8 @@ TOOLS.push({
 
 /* ---------- Thêm hình mờ ---------- */
 TOOLS.push({
-  id: 'watermark', group: 'edit', icon: 'watermark', name: 'Thêm hình mờ',
-  desc: 'Chèn hình mờ dạng chữ hoặc ảnh vào PDF',
+  id: 'watermark', group: 'edit', icon: 'watermark', name: 'Chèn hình mờ',
+  desc: 'Chèn hình mờ dạng văn bản hoặc hình ảnh lên các trang đã chọn',
   accept: 'pdf', runLabel: 'Chèn hình mờ',
   init(ctx) {
     const upd = () => {
@@ -140,9 +140,9 @@ TOOLS.push({
 
 /* ---------- Ghi chú PDF ---------- */
 TOOLS.push({
-  id: 'annotate', group: 'edit', icon: 'note', name: 'Ghi chú PDF',
-  desc: 'Vẽ, tô sáng và thêm ghi chú lên PDF',
-  accept: 'pdf', runLabel: 'Lưu ghi chú vào PDF', wide: true,
+  id: 'annotate', group: 'edit', icon: 'note', name: 'Chú thích & đánh dấu',
+  desc: 'Vẽ, tô sáng và chèn ghi chú lên trang tài liệu',
+  accept: 'pdf', runLabel: 'Lưu chú thích', wide: true,
   init(ctx) {
     const st = ctx.state;
     st.tool = 'pen';
@@ -301,9 +301,9 @@ TOOLS.push({
 
 /* ---------- Sửa chữ PDF ---------- */
 TOOLS.push({
-  id: 'edittext', group: 'edit', icon: 'edit', name: 'Sửa chữ PDF', isNew: true,
-  desc: 'Sửa trực tiếp nội dung chữ trong PDF',
-  accept: 'pdf', runLabel: 'Lưu thay đổi', wide: true,
+  id: 'edittext', group: 'edit', icon: 'edit', name: 'Sửa nội dung văn bản',
+  desc: 'Chỉnh trực tiếp các đoạn văn bản sẵn có trong tài liệu',
+  accept: 'pdf', runLabel: 'Lưu nội dung', wide: true,
   init(ctx) {
     const st = ctx.state;
     st.mode = 'edit';
@@ -442,9 +442,9 @@ TOOLS.push({
 
 /* ---------- Quản lý trang ---------- */
 TOOLS.push({
-  id: 'pages', group: 'edit', icon: 'pages', name: 'Quản lý trang',
-  desc: 'Xoá, sắp xếp lại hoặc trích xuất trang',
-  accept: 'pdf', runLabel: 'Xuất tệp',
+  id: 'pages', group: 'basic', icon: 'pages', name: 'Quản lý trang',
+  desc: 'Xoá, sắp xếp lại và trích xuất trang trong tài liệu',
+  accept: 'pdf', runLabel: 'Xuất tài liệu',
   init(ctx) {
     const st = ctx.state;
     ctx.opts.append(

@@ -56,9 +56,9 @@ async function preparePdf(file) {
 }
 
 TOOLS.push({
-  id: 'protect', noUploadPreview: true, group: 'basic', icon: 'lock', name: 'Mật khẩu PDF', isNew: true,
-  desc: 'Đặt, đổi hoặc gỡ mật khẩu và quyền in/sao chép',
-  accept: 'pdf', multiple: true, rawPdf: true, runLabel: 'Thực hiện',
+  id: 'protect', noUploadPreview: true, group: 'secure', icon: 'lock', name: 'Đặt mật khẩu & quyền',
+  desc: 'Đặt, đổi hoặc gỡ mật khẩu và quyền in, sao chép nội dung',
+  accept: 'pdf', multiple: true, rawPdf: true, runLabel: 'Áp dụng thiết lập',
   init(ctx) {
     const upd = () => {
       const m = ctx.val('mode');

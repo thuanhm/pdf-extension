@@ -1,18 +1,18 @@
 'use strict';
 /* ===== Nhóm 1: Thao tác cơ bản ===== */
 const GROUPS = [
-  { id: 'basic', name: 'Thao tác cơ bản' },
-  { id: 'edit', name: 'Chỉnh sửa' },
-  { id: 'sign', name: 'Ký tài liệu' },
-  { id: 'convert', name: 'Chuyển đổi' },
+  { id: 'basic', name: 'Tác vụ cơ bản', desc: 'Gộp, tách, sắp xếp và giảm dung lượng tài liệu' },
+  { id: 'convert', name: 'Chuyển đổi định dạng', desc: 'Xuất sang Word, Excel, ảnh và nhận dạng ký tự' },
+  { id: 'edit', name: 'Chỉnh sửa nội dung', desc: 'Sửa văn bản, chú thích, hình mờ và chuẩn hoá bản scan' },
+  { id: 'secure', name: 'Bảo mật & chữ ký', desc: 'Mật khẩu, xoá thông tin mật và ký tài liệu' },
 ];
 const TOOLS = [];
 
 /* ---------- Gộp PDF ---------- */
 TOOLS.push({
-  id: 'merge', group: 'basic', icon: 'merge', name: 'Gộp PDF',
-  desc: 'Ghép nhiều tệp PDF thành một tài liệu',
-  accept: 'pdf', multiple: true, minFiles: 2, runLabel: 'Gộp tệp',
+  id: 'merge', group: 'basic', icon: 'merge', name: 'Gộp tài liệu',
+  desc: 'Ghép nhiều tệp PDF thành một tài liệu theo thứ tự đã sắp',
+  accept: 'pdf', multiple: true, minFiles: 2, runLabel: 'Gộp tài liệu',
   init(ctx) {
     ctx.opts.append(
       ui.note('Kéo thả các dòng trong danh sách tệp (hoặc dùng nút ▲▼) để sắp xếp thứ tự gộp.'),
@@ -33,9 +33,9 @@ TOOLS.push({
 
 /* ---------- Tách PDF ---------- */
 TOOLS.push({
-  id: 'split', group: 'basic', icon: 'split', name: 'Tách PDF',
-  desc: 'Chia một tệp PDF thành nhiều tệp',
-  accept: 'pdf', runLabel: 'Tách tệp',
+  id: 'split', group: 'basic', icon: 'split', name: 'Tách tài liệu',
+  desc: 'Chia một tệp thành nhiều tệp theo khoảng trang hoặc số trang mỗi tệp',
+  accept: 'pdf', runLabel: 'Tách tài liệu',
   init(ctx) {
     const upd = () => {
       const m = ctx.val('mode');
@@ -166,9 +166,9 @@ async function recompressImages(doc, { maxDim, quality, onProgress }) {
 }
 
 TOOLS.push({
-  id: 'compress', group: 'basic', icon: 'compress', name: 'Nén PDF',
-  desc: 'Giảm dung lượng tệp PDF, giữ nguyên chữ',
-  accept: 'pdf', multiple: true, runLabel: 'Nén tệp',
+  id: 'compress', group: 'basic', icon: 'compress', name: 'Giảm dung lượng',
+  desc: 'Nén ảnh bên trong tài liệu, giữ nguyên lớp văn bản và khả năng tìm kiếm',
+  accept: 'pdf', multiple: true, runLabel: 'Giảm dung lượng',
   init(ctx) {
     ctx.opts.append(
       ui.field('Mức nén', ui.radios('level', [
@@ -237,9 +237,9 @@ TOOLS.push({
 
 /* ---------- Xoay PDF ---------- */
 TOOLS.push({
-  id: 'rotate', group: 'basic', icon: 'rotate', name: 'Xoay PDF',
-  desc: 'Xoay các trang trong tài liệu PDF',
-  accept: 'pdf', runLabel: 'Áp dụng xoay',
+  id: 'rotate', group: 'basic', icon: 'rotate', name: 'Xoay trang',
+  desc: 'Xoay trang theo góc 90, 180 hoặc 270 độ',
+  accept: 'pdf', runLabel: 'Áp dụng góc xoay',
   init(ctx) {
     const all = (d) => { ctx.state.rot = ctx.state.rot.map((r) => (r + d + 360) % 360); paint(); };
     const paint = () => $$('.th', ctx.work).forEach((c) => {
@@ -277,9 +277,9 @@ TOOLS.push({
 
 /* ---------- Xoá trang trắng ---------- */
 TOOLS.push({
-  id: 'blank', group: 'basic', icon: 'blank', name: 'Xoá trang trắng', isNew: true,
-  desc: 'Tự tìm và xoá các trang trống',
-  accept: 'pdf', runLabel: 'Xoá trang trắng',
+  id: 'blank', group: 'edit', icon: 'blank', name: 'Loại trang trống',
+  desc: 'Phát hiện trang không có nội dung và loại khỏi tài liệu',
+  accept: 'pdf', runLabel: 'Loại trang trống',
   init(ctx) {
     ctx.opts.append(
       ui.field('Ngưỡng nhận diện (tỉ lệ điểm mực tối đa)', ui.range('thr', 0.1, 0, 2, 0.05, (v) => `${(+v).toFixed(2)}%`),

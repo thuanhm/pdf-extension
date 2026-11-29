@@ -32,7 +32,9 @@ function renderNav() {
       const links = TOOLS.filter((t) => t.group === g.id).map((t) => {
         const a = h('a', { class: 'menu-item', role: 'menuitem', href: '#' + t.id, 'data-find': toolSearchKey(t) },
           h('span', { class: 'menu-ico' }, icon(t.icon)),
-          h('span', null, h('span', { class: 'menu-item-name' }, t.name), h('span', { class: 'menu-item-desc' }, t.desc)));
+          h('span', null,
+            h('span', { class: 'menu-item-name' }, t.name, t.hot ? h('span', { class: 'badge hot' }, 'HOT') : null),
+            h('span', { class: 'menu-item-desc' }, t.desc)));
         items.push(a);
         return a;
       });
@@ -118,7 +120,7 @@ function makeToolCard(t, onPinChange) {
     h('a', { class: 'tc-main', href: '#' + t.id },
       h('span', { class: 'tile' }, icon(t.icon)),
       h('span', { class: 'tc-body' },
-        h('span', { class: 'tc-title' }, t.name),
+        h('span', { class: 'tc-title' }, h('span', { class: 'tc-name' }, t.name), t.hot ? h('span', { class: 'badge hot' }, 'HOT') : null),
         h('span', { class: 'tc-desc' }, t.desc)),
       icon('chevron', 'ico chev')),
     pinBtn);

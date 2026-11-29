@@ -484,3 +484,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .ebox { position: absolute; border: 1.5px dashed var(--red); border-radius: 2px; z-index: 2; }
 .ebox.ghost { background: rgba(215, 18, 73, .14); pointer-events: none; z-index: 4; }
 .ebox .placed-x { top: -10px; right: -10px; width: 18px; height: 18px; font-size: 12px; pointer-events: auto; }
+
+/* ===== Nhãn HOT trên các công cụ dùng nhiều nhất ===== */
+:root { --hot: #c2410c; }           /* chữ trắng trên nền này đạt 5.18:1 */
+.badge.hot { background: var(--hot); color: #fff; font-size: 9.5px; letter-spacing: .6px; padding: 1px 6px; vertical-align: middle; }
+.tc-title { display: flex; align-items: center; gap: 6px; }
+.tc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tc-title .badge.hot { flex: none; }
+.menu-item-name .badge.hot { display: inline-block; margin-left: 6px; position: relative; top: -1px; }

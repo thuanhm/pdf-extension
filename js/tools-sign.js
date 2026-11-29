@@ -4,7 +4,7 @@ const SIG_KEY = 'pdfkit_signatures';
 
 TOOLS.push({
   id: 'sign', group: 'secure', icon: 'sign', name: 'Ký tài liệu',
-  desc: 'Chèn chữ ký tay, chữ ký ảnh hoặc dấu vào trang',
+  desc: 'Chèn chữ ký tay, ảnh hoặc con dấu',
   accept: 'pdf', runLabel: 'Ký và lưu tệp', wide: true,
   init(ctx) {
     const st = ctx.state;

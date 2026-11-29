@@ -10,8 +10,8 @@ const TOOLS = [];
 
 /* ---------- Gộp PDF ---------- */
 TOOLS.push({
-  id: 'merge', group: 'basic', icon: 'merge', name: 'Gộp tài liệu',
-  desc: 'Kết hợp nhiều tệp PDF theo thứ tự chỉ định',
+  id: 'merge', group: 'basic', icon: 'merge', name: 'Gộp tài liệu', hot: true,
+  desc: 'Nối nhiều tệp thành một tài liệu',
   accept: 'pdf', multiple: true, minFiles: 2, runLabel: 'Gộp tài liệu',
   init(ctx) {
     ctx.opts.append(
@@ -34,7 +34,7 @@ TOOLS.push({
 /* ---------- Tách PDF ---------- */
 TOOLS.push({
   id: 'split', group: 'basic', icon: 'split', name: 'Tách tài liệu',
-  desc: 'Phân tách tệp theo khoảng trang hoặc định mức',
+  desc: 'Tách theo khoảng trang hoặc định mức',
   accept: 'pdf', runLabel: 'Tách tài liệu',
   init(ctx) {
     const upd = () => {
@@ -167,8 +167,8 @@ async function recompressImages(doc, { maxDim, quality, onProgress }) {
 }
 
 TOOLS.push({
-  id: 'compress', group: 'basic', icon: 'compress', name: 'Giảm dung lượng',
-  desc: 'Tối ưu dung lượng tệp, bảo toàn lớp văn bản',
+  id: 'compress', group: 'basic', icon: 'compress', name: 'Giảm dung lượng', hot: true,
+  desc: 'Giảm dung lượng, giữ nguyên chữ',
   accept: 'pdf', multiple: true, runLabel: 'Giảm dung lượng',
   init(ctx) {
     ctx.opts.append(
@@ -300,7 +300,7 @@ TOOLS.push({
 /* ---------- Xoay PDF ---------- */
 TOOLS.push({
   id: 'rotate', group: 'basic', icon: 'rotate', name: 'Xoay trang',
-  desc: 'Hiệu chỉnh hướng trang theo góc 90°, 180°, 270°',
+  desc: 'Xoay trang 90°, 180° hoặc 270°',
   accept: 'pdf', runLabel: 'Áp dụng góc xoay',
   init(ctx) {
     const all = (d) => { ctx.state.rot = ctx.state.rot.map((r) => (r + d + 360) % 360); paint(); };
@@ -340,7 +340,7 @@ TOOLS.push({
 /* ---------- Xoá trang trắng ---------- */
 TOOLS.push({
   id: 'blank', group: 'edit', icon: 'blank', name: 'Loại trang trống',
-  desc: 'Tự động phát hiện và loại bỏ các trang trắng',
+  desc: 'Tìm và loại bỏ trang trắng',
   accept: 'pdf', runLabel: 'Loại trang trống',
   init(ctx) {
     ctx.opts.append(

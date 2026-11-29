@@ -58,7 +58,7 @@ async function ocrOrientation(doc, num, base = 0) {
 
 TOOLS.push({
   id: 'autofix', group: 'edit', icon: 'auto', name: 'Chuẩn hoá bản scan',
-  desc: 'Tự xoay chiều chữ, làm thẳng và bỏ trang trắng',
+  desc: 'Xoay đúng chiều và làm thẳng trang',
   accept: 'pdf', runLabel: 'Chuẩn hoá tài liệu', wide: true,
   init(ctx) {
     const repaint = () => this.paint(ctx);

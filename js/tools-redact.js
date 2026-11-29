@@ -10,7 +10,7 @@ const REDACT_PRESETS = {
 
 TOOLS.push({
   id: 'redact', group: 'secure', icon: 'redact', name: 'Xoá thông tin mật',
-  desc: 'Loại bỏ vĩnh viễn số tài khoản, CCCD, điện thoại',
+  desc: 'Xoá vĩnh viễn số tài khoản, CCCD',
   accept: 'pdf', runLabel: 'Xoá vĩnh viễn', wide: true,
   init(ctx) {
     const st = ctx.state;

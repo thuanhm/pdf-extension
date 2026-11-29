@@ -4,7 +4,7 @@
 /* ---------- PDF sang ảnh ---------- */
 TOOLS.push({
   id: 'pdf2img', group: 'convert', icon: 'toimg', name: 'Xuất sang ảnh',
-  desc: 'Kết xuất trang PDF sang ảnh PNG hoặc JPG sắc nét',
+  desc: 'Xuất từng trang ra PNG hoặc JPG',
   accept: 'pdf', runLabel: 'Xuất ảnh',
   init(ctx) {
     ctx.opts.append(
@@ -121,8 +121,8 @@ function parseNum(s) {
 
 /* ---------- PDF sang Word/Excel ---------- */
 TOOLS.push({
-  id: 'pdf2office', group: 'convert', icon: 'tooffice', name: 'Xuất sang Word / Excel',
-  desc: 'Trích xuất văn bản, bảng biểu sang .docx, .xlsx',
+  id: 'pdf2office', group: 'convert', icon: 'tooffice', name: 'Xuất sang Word / Excel', hot: true,
+  desc: 'Chuyển sang .docx hoặc .xlsx',
   keywords: 'word excel docx xlsx bang bieu cong thuc toan',
   accept: 'pdf', runLabel: 'Xuất tệp',
   init(ctx) {
@@ -391,7 +391,7 @@ async function detectPaper(file) {
 
 TOOLS.push({
   id: 'img2pdf', group: 'convert', icon: 'img2pdf', name: 'Tạo PDF từ ảnh',
-  desc: 'Đóng gói ảnh rời và căn phẳng ảnh chụp tài liệu',
+  desc: 'Gộp ảnh rời thành một tệp PDF',
   accept: 'image', multiple: true, runLabel: 'Tạo tài liệu',
   init(ctx) {
     const toggle = () => { ctx.work.hidden = !ctx.val('warp'); };

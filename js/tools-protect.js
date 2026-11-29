@@ -57,7 +57,7 @@ async function preparePdf(file) {
 
 TOOLS.push({
   id: 'protect', noUploadPreview: true, group: 'secure', icon: 'lock', name: 'Đặt mật khẩu & quyền',
-  desc: 'Mã hoá AES-256 và phân quyền in ấn, sao chép',
+  desc: 'Mã hoá AES-256 và phân quyền',
   accept: 'pdf', multiple: true, rawPdf: true, runLabel: 'Áp dụng thiết lập',
   init(ctx) {
     const upd = () => {

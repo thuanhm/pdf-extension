@@ -12,7 +12,7 @@ const PAPER_SIZES = {
 /* ---------- 1. Ghép bản scan 2 mặt & trộn xen kẽ ---------- */
 TOOLS.push({
   id: 'duplex', group: 'basic', icon: 'duplex', name: 'Ghép scan 2 mặt',
-  desc: 'Ghép mặt lẻ, mặt chẵn hoặc trộn xen kẽ hai tệp',
+  desc: 'Trộn xen kẽ mặt lẻ và mặt chẵn',
   keywords: 'scan hai mat chan le gop xen ke duplex collate',
   accept: 'pdf', multiple: true, minFiles: 1, runLabel: 'Ghép trang',
   init(ctx) {
@@ -107,7 +107,7 @@ TOOLS.push({
 /* ---------- 2. Đánh số trang, Bút lục & Đầu/Chân trang ---------- */
 TOOLS.push({
   id: 'pagenum', group: 'edit', icon: 'pagenum', name: 'Đánh số trang & tiêu đề',
-  desc: 'Đánh số trang, bút lục và chèn đầu, chân trang',
+  desc: 'Số trang, bút lục, đầu và chân trang',
   keywords: 'danh so trang but luc header footer dau trang chan trang',
   accept: 'pdf', runLabel: 'Chèn số trang',
   init(ctx) {
@@ -204,7 +204,7 @@ TOOLS.push({
 /* ---------- 3. Chuẩn hoá khổ giấy (A4/A3/Letter) & Cắt lề ---------- */
 TOOLS.push({
   id: 'pagesize', group: 'edit', icon: 'crop', name: 'Chuẩn hoá khổ giấy & lề',
-  desc: 'Đưa mọi trang về chuẩn khổ A4 và căn chỉnh lề',
+  desc: 'Đưa mọi trang về khổ A4 và căn lề',
   keywords: 'chuan hoa kho giay a4 a3 a5 letter cat le crop vien den',
   accept: 'pdf', runLabel: 'Áp dụng khổ trang',
   init(ctx) {
@@ -308,7 +308,7 @@ TOOLS.push({
 /* ---------- 4. Làm phẳng biểu mẫu & Làm sạch dữ liệu ẩn ---------- */
 TOOLS.push({
   id: 'sanitize', group: 'secure', icon: 'clean', name: 'Làm phẳng & làm sạch PDF',
-  desc: 'Khoá cứng biểu mẫu, chữ ký và xoá dữ liệu ẩn',
+  desc: 'Làm phẳng biểu mẫu, xoá dữ liệu ẩn',
   keywords: 'lam phang flatten lam sach sanitize xoa metadata javascript bieu mau',
   accept: 'pdf', multiple: true, runLabel: 'Làm sạch tài liệu',
   init(ctx) {

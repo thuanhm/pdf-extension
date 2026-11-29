@@ -76,7 +76,7 @@ const cmpBlob = (cv) => new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85));
 
 TOOLS.push({
   id: 'compare', group: 'basic', icon: 'compare', name: 'So sánh hai tài liệu',
-  desc: 'Đối chiếu trực quan từng trang và đánh dấu lệch',
+  desc: 'Đối chiếu từng trang, đánh dấu khác biệt',
   accept: 'pdf', multiple: true, minFiles: 2, runLabel: 'So sánh',
   wide: true, noUploadPreview: true,
 

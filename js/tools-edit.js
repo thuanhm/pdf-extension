@@ -4,7 +4,7 @@
 /* ---------- Đổi tên PDF ---------- */
 TOOLS.push({
   id: 'rename', group: 'edit', icon: 'rename', name: 'Đổi tên tệp',
-  desc: 'Đổi tên tệp hàng loạt theo mẫu và sửa metadata',
+  desc: 'Đổi tên hàng loạt và sửa metadata',
   accept: 'pdf', multiple: true, runLabel: 'Đổi tên tệp',
   init(ctx) {
     const apply = () => {
@@ -61,7 +61,7 @@ TOOLS.push({
 /* ---------- Thêm hình mờ ---------- */
 TOOLS.push({
   id: 'watermark', group: 'edit', icon: 'watermark', name: 'Chèn hình mờ',
-  desc: 'Đóng dấu mờ bảo mật dạng văn bản hoặc biểu trưng',
+  desc: 'Đóng dấu mờ bằng chữ hoặc logo',
   accept: 'pdf', runLabel: 'Chèn hình mờ',
   init(ctx) {
     const upd = () => {
@@ -141,7 +141,7 @@ TOOLS.push({
 /* ---------- Ghi chú PDF ---------- */
 TOOLS.push({
   id: 'annotate', group: 'edit', icon: 'note', name: 'Chú thích & đánh dấu',
-  desc: 'Vẽ tay, tô sáng nội dung và gắn ghi chú trên trang',
+  desc: 'Vẽ, tô sáng và ghi chú trên trang',
   accept: 'pdf', runLabel: 'Lưu chú thích', wide: true,
   init(ctx) {
     const st = ctx.state;
@@ -302,7 +302,7 @@ TOOLS.push({
 /* ---------- Sửa chữ PDF ---------- */
 TOOLS.push({
   id: 'edittext', group: 'edit', icon: 'edit', name: 'Sửa nội dung văn bản',
-  desc: 'Chỉnh sửa trực tiếp văn bản hoặc thêm chữ mới',
+  desc: 'Sửa chữ sẵn có hoặc thêm chữ mới',
   accept: 'pdf', runLabel: 'Lưu nội dung', wide: true,
   init(ctx) {
     const st = ctx.state;
@@ -541,7 +541,7 @@ TOOLS.push({
 /* ---------- Quản lý trang ---------- */
 TOOLS.push({
   id: 'pages', group: 'basic', icon: 'pages', name: 'Quản lý trang',
-  desc: 'Sắp xếp, xoay, nhân bản hoặc trích xuất trang',
+  desc: 'Sắp xếp, nhân bản, trích xuất trang',
   accept: 'pdf', runLabel: 'Xuất tài liệu',
   init(ctx) {
     const st = ctx.state;

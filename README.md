@@ -1,6 +1,6 @@
 # PDF Toolkit (Bộ công cụ PDF) — v2.2
 
-A Chrome and Edge extension (Manifest V3) that packages eighteen PDF utilities into a single
+A Chrome and Edge extension (Manifest V3) that packages twenty-three PDF utilities into a single
 offline workspace. Every operation — parsing, rendering, recompression, OCR, encryption — runs
 locally in the browser through WebAssembly and Web Workers. No file is ever uploaded to a server.
 The extension requests only the `storage` permission, works without an internet connection, and
@@ -11,23 +11,26 @@ sends no telemetry.
 The tools are organised into four groups, each following the same five-step flow: choose files,
 configure, process, review, download.
 
-**Tác vụ cơ bản — core document tasks (5)**
-Merge documents, split documents, manage pages (delete, reorder, extract), rotate pages, and
-reduce file size by recompressing embedded images while leaving the text layer searchable.
+**Tác vụ cơ bản — core document tasks (7)**
+Merge documents, split documents, manage pages (delete, reorder, extract), rotate pages, reduce
+file size by recompressing embedded images while leaving the text layer searchable, interleave
+odd/even scans from a duplex pass, and compare two documents page by page.
 
 **Chuyển đổi định dạng — format conversion (4)**
 Export to image (PNG/JPG at a chosen resolution), export to Word/Excel (.docx/.xlsx), build a PDF
 from loose or photographed images, and Vietnamese OCR that adds a searchable text layer to scans.
 
-**Chỉnh sửa nội dung — content editing (6)**
+**Chỉnh sửa nội dung — content editing (8)**
 Edit existing text in place, annotate and highlight, apply text or image watermarks, normalise
-scans (auto-rotate, deskew, drop empty pages), remove blank pages, and batch-rename files.
+scans (auto-rotate, deskew, drop empty pages), remove blank pages, add page numbers/Bates
+numbering with headers and footers, normalise page size and margins to A4, and batch-rename files.
 
-**Bảo mật & chữ ký — security and signing (3)**
+**Bảo mật & chữ ký — security and signing (4)**
 Set, change, or remove passwords and print/copy permissions; permanently redact sensitive data —
 content is stripped from the file, not hidden behind a black rectangle — with pattern detection
 that pre-flags bank and card numbers, national ID numbers, phone numbers, emails, and monetary
-amounts for review; and place a drawn or uploaded signature on a page.
+amounts for review; flatten forms and signatures while stripping hidden data; and place a drawn
+or uploaded signature on a page.
 
 ## Interface
 
